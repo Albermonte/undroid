@@ -3,14 +3,19 @@
 # Guest side (Alpine, root): install an app into the running Android with its
 # package manager, then remove the files. The page copies the file to
 # /android/data/local/tmp (Android's /data/local/tmp) first.
-#   android-install.sh /android/data/local/tmp/NAME.{apk,apkm,xapk,apks}
+#   android-install.sh /android/data/local/tmp/NAME.{apk,apkm,xapk,apks} [webview]
 # A .apk installs as it is. The bundles (.apkm from APKMirror, .xapk from
 # APKPure, .apks from SAI or bundletool) are zip files of a base APK and its
 # splits (CPU, screen density, language): the base and the splits this
 # device can use install together (one install session); an .xapk's game data
 # (Android/obb/PACKAGE/) goes to shared storage.
 # Prints the package manager's answer: "Success" or "Failure [REASON]".
+# com.android.webview is the WebView provider's name, so Android would load an
+# app that takes it into every app that shows web content. Only the page's own
+# WebView download ("webview") may install it, and android-webview.sh trusts
+# only that install or a system package.
 f=$1
+role=$2
 [ -f "$f" ] || { echo "Failure [no such file: $f]"; exit 1; }
 IPID=$(ps -o pid,args | awk '$2 == "/system/bin/init" && $3 == "second_stage" {print $1; exit}')
 fail() { rm -rf "$f" "${d:-}"; echo "Failure [$1]"; exit 1; }
@@ -20,6 +25,11 @@ CH="nsenter -t $IPID -m -p -u -r -w"
 A=/android
 # Android's path of a file under /android/data
 apath() { echo "/data${1#$A/data}"; }
+WV=com.android.webview
+WV_TRUSTED=$A/data/misc/undroid-webview.path
+wv_path() { $CH /system/bin/cmd package path $WV 2>/dev/null; }
+wv_system() { $CH /system/bin/cmd package list packages -s $WV 2>/dev/null | grep -qx "package:$WV"; }
+wv_before=$(wv_path)
 
 case "$f" in
 *.apk)
@@ -61,6 +71,19 @@ case "$f" in
 		chown -R 1023:1023 $A/data/media/0/Android/obb # media_rw
 	fi
 	rm -rf "$d"
+	;;
+esac
+case "$out" in *Success*)
+	wv_now=$(wv_path)
+	if [ -n "$wv_now" ] && [ "$wv_now" != "$wv_before" ] && ! wv_system; then
+		if [ "$role" = webview ]; then
+			echo "$wv_now" > $WV_TRUSTED
+		else
+			$CH /system/bin/cmd package uninstall $WV >/dev/null 2>&1
+			echo "Failure [$WV is the WebView provider's name: only the page's own WebView may use it]"
+			exit 1
+		fi
+	fi
 	;;
 esac
 echo "$out" | tail -1

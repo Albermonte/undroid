@@ -10,10 +10,17 @@ IPID=$(ps -o pid,args | awk '$2 == "/system/bin/init" && $3 == "second_stage" {p
 CH="nsenter -t $IPID -m -p -u -r -w"
 cmd() { $CH /system/bin/cmd "$@"; }
 pm() { $CH /system/bin/cmd package "$@"; }
+WV=com.android.webview
+trusted_webview() {
+	[ -f /android/system/product/app/webview/webview.apk ] && return 0
+	pm list packages -s $WV 2>/dev/null | grep -qx "package:$WV" && return 0
+	p=$(pm path $WV 2>/dev/null)
+	[ -n "$p" ] && [ "$p" = "$(cat /android/data/misc/undroid-webview.path 2>/dev/null)" ]
+}
 
 case "$1" in
 status)
-	if [ -f /android/system/product/app/webview/webview.apk ] || pm path com.android.webview >/dev/null 2>&1; then
+	if trusted_webview; then
 		echo ready
 	elif $CH /system/bin/pidof app.undroid.webview >/dev/null 2>&1; then
 		echo request
@@ -24,7 +31,7 @@ status)
 	fi
 	;;
 enable)
-	cmd webviewupdate set-webview-implementation com.android.webview >/dev/null 2>&1
+	trusted_webview && cmd webviewupdate set-webview-implementation $WV >/dev/null 2>&1
 	$CH /system/bin/input keyevent KEYCODE_HOME >/dev/null 2>&1
 	cmd webviewupdate 2>/dev/null | head -20
 	;;

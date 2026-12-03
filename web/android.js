@@ -9,11 +9,13 @@
 //
 // Query: cpus= (2 or 4, default 4), mem= (MiB, 1024 or 2048, default 2048),
 // wait= (seconds android-init.sh waits, 1800), idle=1 (draw the page, do not
-// boot), net=0 (no relay; default on), wayland=0, autotap=, installapk=,
-// data=idb and nettest= (tests).
+// boot), net=0 (no relay; default on), wayland=0, data=idb and nettest=
+// (tests), and autotap= and installapk= (tests, on localhost only).
 import { createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse } from "./sdk/web.mjs";
 
 const q = new URLSearchParams(location.search);
+const servedLocally = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+const localTestParam = (name) => (servedLocally && q.get(name)) || "";
 const t0 = performance.now();
 const secs = () => ((performance.now() - t0) / 1000).toFixed(1);
 
@@ -171,7 +173,7 @@ function wireApkInstall(exec, box, ready) {
 	};
 	const CHUNK = 8 << 20;
 	let queue = Promise.resolve();
-	const install = async (file) => {
+	const install = async (file, { webview = false } = {}) => {
 		// .apk, or a bundle of a base APK and its splits: .apkm (APKMirror),
 		// .xapk (APKPure), .apks (SAI, bundletool)
 		const ext = /\.(apk|apkm|xapk|apks)$/i.exec(file.name)?.[1].toLowerCase();
@@ -195,7 +197,7 @@ function wireApkInstall(exec, box, ready) {
 				if (r.exitCode !== 0) return say(`${file.name}: copy failed (${r.stderr || r.exitCode})`);
 			}
 			say(`Installing ${file.name}…`, true);
-			r = await exec(`/mnt/host/android-install.sh ${path}`);
+			r = await exec(`/mnt/host/android-install.sh ${path}${webview ? " webview" : ""}`);
 			const out = String(r.stdout || r.stderr || "").trim();
 			if (r.exitCode === 0) return say(`Installed ${file.name}`);
 			const why = /INSTALL_FAILED_NO_MATCHING_ABIS/.test(out)
@@ -295,7 +297,7 @@ function wireOnDemandWebView(exec, ready, apk) {
 			const file = await downloadWebviewApk((n, d) => {
 				apk.say(`Downloading WebView: ${Math.min(100, Math.round((n / d) * 100))}% of ${(d / 1048576).toFixed(0)} MB`, true);
 			});
-			await apk.install(file);
+			await apk.install(file, { webview: true });
 			const after = await exec("/mnt/host/android-webview.sh enable").catch(() => null);
 			log(`webview: ${String(after?.stdout || "").trim().slice(0, 400)}`);
 			apk.say("WebView is installed");
@@ -326,7 +328,7 @@ function wireOnDemandWebView(exec, ready, apk) {
 
 /** autotap=X,Y@S[;X,Y@S...]: taps at pixels of the 540x960 screen S seconds after boot (tests). */
 function autotaps(vm) {
-	for (const t of (q.get("autotap") || "").split(";").filter(Boolean)) {
+	for (const t of localTestParam("autotap").split(";").filter(Boolean)) {
 		const m = /^(\d+),(\d+)@(\d+)$/.exec(t);
 		if (!m) continue;
 		const [x, y, s] = m.slice(1).map(Number);
@@ -755,7 +757,7 @@ async function main() {
 	// installapk=URL@S (tests): install the APK at URL S seconds after boot,
 	// as a dropped file would be
 	// (several: URL@S;URL@S)
-	for (const t of (q.get("installapk") || "").split(";").filter(Boolean)) {
+	for (const t of localTestParam("installapk").split(";").filter(Boolean)) {
 		const ia = /^(.+)@(\d+)$/.exec(t);
 		if (ia) setTimeout(async () => {
 			const res = await fetch(ia[1]);

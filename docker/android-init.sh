@@ -287,15 +287,18 @@ RELEASE=${ANDROID_KERNEL_RELEASE:-5.4.250-unkernel}
 # run wlandr in Alpine outside Android's namespaces and expose its socket at
 # /dev/wayland/wayland-0 inside Android for hwcomposer.unkernel.so.
 if [ "${ANDROID_WAYLAND:-1}" != 0 ] && [ -c /dev/kwshm ] && [ -x $A/vendor/bin/wlandr ]; then
+	AID_SYSTEM=1000 AID_GRAPHICS=1003
 	mkdir -p $A/dev/wayland
-	chmod 0777 $A/dev/wayland
+	chown $AID_SYSTEM:$AID_GRAPHICS $A/dev/wayland
+	chmod 0750 $A/dev/wayland
 	wflags="--link vsock:2:1023 --buffers kwshm --link-on-demand --display wayland-0"
 	[ -c /dev/dri/renderD128 ] && wflags="$wflags --dmabuf virtgpu:/dev/dri/renderD128 --no-fence-wait"
 	XDG_RUNTIME_DIR=$A/dev/wayland $A/vendor/bin/wlandr $wflags </dev/null >/tmp/wlandr.log 2>&1 &
 	w=0
 	while [ $w -lt 30 ] && [ ! -S $A/dev/wayland/wayland-0 ]; do sleep 0.1; w=$((w + 1)); done
 	if [ -S $A/dev/wayland/wayland-0 ]; then
-		chmod 0666 $A/dev/wayland/wayland-0
+		chown $AID_SYSTEM:$AID_GRAPHICS $A/dev/wayland/wayland-0
+		chmod 0660 $A/dev/wayland/wayland-0
 		echo "wlandr: ready ($wflags)"
 	else
 		echo "wlandr: socket did not appear ($(tail -3 /tmp/wlandr.log 2>/dev/null))"
