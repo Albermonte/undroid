@@ -66,12 +66,13 @@ The system image is redroid 16 with microG GmsCore and Companion as privileged a
 - The [Android common kernel](https://android.googlesource.com/kernel/common/): xt_quota2 (patch 0006) and the memfd ashmem shim (patch 0012).
 - The [Linux kernel](https://kernel.org/), which the patches under `patches/kernel/` change.
 - [Alpine Linux](https://alpinelinux.org/): the userland that starts Android's init.
+- [Manrope](https://github.com/googlefonts/manrope) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono): the page's fonts.
 - The [Wisp protocol](https://github.com/MercuryWorkshop/wisp-protocol) by Mercury Workshop: how the relay carries the guest's TCP connections.
 - [LineageOS](https://lineageos.org/) and [Waydroid](https://waydro.id/): the images behind the Android 13 setup this started from.
 
 ## License
 
-MIT, for the page, the scripts and the worker. See [LICENSE](LICENSE), which keeps Undroid's copyright notice.
+MIT, as in [LICENSE](LICENSE), which keeps Undroid's copyright notice. A file whose `SPDX-License-Identifier` line names another license is under that one instead: the guest scripts and build helpers in `docker/` marked GPL-2.0-or-later are under the GNU GPL, version 2 or later ([LICENSES/GPL-2.0.txt](LICENSES/GPL-2.0.txt)). The fonts in `web/fonts/` (Manrope and JetBrains Mono) are under the SIL Open Font License 1.1, and their license files are in the same folder.
 
 The patches under `patches/kernel/` are changes to the Linux kernel, which is GPL-2.0-only. [unkernel](https://github.com/pithings/unkernel) is MIT and GPL-2.0-only. [wland](https://github.com/pithings/wland) is MPL-2.0 AND MIT. redroid, microG and the packages inside the images keep their own licenses.
 
