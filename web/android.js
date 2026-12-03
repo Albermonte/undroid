@@ -509,7 +509,7 @@ function attachWayland(vm, box, stage, kmsCanvas, onActive) {
  * the template's download. A new template needs a new `version`: a saved
  * disk is only ever the one its version names.
  */
-const DATA = { name: "redroid16-data", version: "preboot-2", template: "./data-redroid16-preboot-2.kwsparse.gz", size: 4 * 1024 ** 3 };
+const DATA = { name: "redroid16-data", version: "preboot-3", template: "./data-redroid16-preboot-3.kwsparse.gz", size: 4 * 1024 ** 3 };
 async function fetchBytes(url) {
 	const res = await fetch(url);
 	if (!res.ok) throw new Error(`/data template: ${url}: HTTP ${res.status}`);

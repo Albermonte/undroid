@@ -1,8 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Download what build.sh reads from .build/dl, checked against pinned SHA-256s:
-# apktool, microG 0.3.18.252432 (GmsCore and Companion) and Aurora Store 4.8.5
-# (its preload build, made for system images).
+# apktool, microG 0.3.18.252432 (GmsCore and Companion), microG's GsfProxy
+# 0.1.0 and Aurora Store 4.8.5 (its preload build, made for system images).
 #   docker/microg/fetch.sh
 set -eu
 cd "$(dirname "$0")/../.."
@@ -28,5 +28,7 @@ get microg/com.google.android.gms-252432036.apk $MG/com.google.android.gms-25243
 	1094fa60ace2367ac52bd08d1bd4f33fa8144ba930e355121b28234b8ebbf382
 get microg/com.android.vending-84022636.apk $MG/com.android.vending-84022636.apk \
 	3f1bde2f72bca746fbb53b61a32c2a85fcb026f886ee96d6fe9a05de9a6c6d5b
+get microg/GsfProxy-0.1.0.apk https://github.com/microg/GsfProxy/releases/download/v0.1.0/GsfProxy.apk \
+	86891b174301f06a1c84187b545a0a2a57044c6b768f3e84e865908743349692
 get aurora/AuroraStore-preload-4.8.5.apk $AURORA/AuroraStore-preload-4.8.5.apk \
 	fb9697d1dd0a82786093d8f8c4c88452852a80afa12ac0ebb03510b0bbb4416c

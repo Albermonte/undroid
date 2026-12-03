@@ -24,7 +24,7 @@ Booting Android also needs the kernel and the system images. Those are built, an
 | --- | --- |
 | `kernel.wasm`, `base.cpio` | `run/` |
 | `system.img`, `vendor.img` | `run/` |
-| `data-redroid16-preboot-2.kwsparse.gz` | `run/` |
+| `data-redroid16-preboot-3.kwsparse.gz` | `run/` |
 | `alpine.erofs` | `distros/` |
 
 [docker/README.md](docker/README.md) explains how to build the kernel and the images. Android 16's are in its section "Android 16: redroid and microG". The kernel patches are `patches/kernel/` and `patches/unkernel/`. When the images exist, copy them into `run/` and start the server again.
@@ -47,7 +47,7 @@ Booting Android also needs the kernel and the system images. Those are built, an
 
 `web/` is the page. It boots unkernel with the Android kernel, an Alpine initramfs, read-only `system.img` and `vendor.img`, and a writable `/data` disk. On the first visit `/data` is filled from a template made by booting Android once in Node, so the browser skips Android's first-boot setup. The scripts in `docker/` are copied into the guest and start Android: init, the display and the network. redroid's composer hands each frame to `redroid-scanout`, which shows it with KMS on the page's WebGL 2 (virgl) GPU.
 
-The system image is redroid 16 with microG GmsCore and Companion as privileged apps. [Aurora Store](https://auroraoss.com/) is a privileged app too, with its "Install unknown apps" switch on by default, so it installs apps without a confirmation for each one. `services.jar` is patched twice. The package manager reports Google's certificate for microG's two apps, but only while they carry microG's own. Boot no longer waits 5 s for a keyguard that is not running yet, unless a secure lock screen is set. [docker/README.md](docker/README.md) has the details and the boot-time measurements.
+The system image is redroid 16 with microG GmsCore and Companion as privileged apps, and microG's GsfProxy for apps that still use C2DM. Device registration and Cloud Messaging are on from the first boot. [Aurora Store](https://auroraoss.com/) is a privileged app too, with its "Install unknown apps" switch on by default, so it installs apps without a confirmation for each one. `services.jar` is patched twice. The package manager reports Google's certificate for microG's two apps, but only while they carry microG's own. Boot no longer waits 5 s for a keyguard that is not running yet, unless a secure lock screen is set. [docker/README.md](docker/README.md) has the details and the boot-time measurements.
 
 ## Deploy
 

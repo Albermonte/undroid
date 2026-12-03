@@ -435,7 +435,7 @@ cd /src/android/redroid16 && truncate -s 4G data-preboot.img && mkfs.ext4 -q -L 
 #   --input "/mnt/host/android-preboot.sh 1800 120; poweroff\n"
 # on the host, from the repo root (the container reads the volume, writes run/)
 docker run --rm -v unkernel-work:/src -v "$PWD:/repo" -w /repo undroid-kernel-build \
-  node scripts/make-data-template.mjs /src/android/redroid16/data-preboot.img run/data-redroid16-preboot-2.kwsparse.gz
+  node scripts/make-data-template.mjs /src/android/redroid16/data-preboot.img run/data-redroid16-preboot-3.kwsparse.gz
 # run/: kernel.wasm (kernel-android-smp), base.cpio, system.img
 # (system-microg.img), vendor.img and that template; then
 npm run dev
@@ -487,7 +487,7 @@ system-microg.img.
   finds the kwinput touchscreen, mouse and keyboard.
 - The page boots with `selinux_permissive kwinput.touch=1` (no
   `androidboot.hardware`: android-init.sh passes redroid's to init) and a
-  new /data name and version (`redroid16-data`, now `preboot-2`). Its
+  new /data name and version (`redroid16-data`, now `preboot-3`). Its
   on-demand WebView helper, written for Android 13, starts only when
   `android-webview.sh status` exits 0 and prints `idle` or `request`. On
   redroid 16 it prints `ready`, because the system image has
@@ -501,8 +501,7 @@ whose Self-Check passes signature spoofing and both microG signatures. In
 Node (guest mode) the home screen is up about 180 s after the kernel
 starts.
 
-Open: microG Services Framework (GsfProxy) is not installed, and Self-Check
-flags it. The page's preview image (og.png) still shows LineageOS 20.
+Open: the page's preview image (og.png) still shows LineageOS 20.
 Android 13 has not been booted on the SMP kernel since it gained cpuset v1.
 Running android-init.sh again after killing
 Android's init turns the stream back on, but Android does not come back:
@@ -614,9 +613,8 @@ allows the two privileged permissions (`privapp-permissions-aurora.xml`).
 Aurora's one native library (androidx.graphics.path) is copied to
 `lib/arm64`, as GmsCore's are.
 
-The /data template did not change. The package manager scans the system
-image on every boot, so a saved /data and a new visitor's copy of
-`preboot-2` both pick Aurora up at their next boot. In Node, on the
+The package manager scans the system image on every boot, so a /data saved
+before Aurora picks it up at its next boot. In Node, on the `preboot-2`
 pre-booted /data, it was installed with both permissions granted by
 boot_completed (65 s). Nothing in it is compiled ahead of time, and its first
 start took 19.6 and 23.1 s in two boots (`am start -W`, cold). The home
@@ -635,5 +633,56 @@ anonymous login, Google Authenticator installed from Aurora in about 20 s
 with no confirmation dialog, and the package manager recorded
 com.aurora.store as its installer. `default-permissions-aurora.xml` grants
 POST_NOTIFICATIONS, but Android applies those defaults only on a first boot
-or after the build fingerprint changes, so the grant takes effect the next
-time /data is pre-booted.
+or after the build fingerprint changes, so the grant first applies on
+`preboot-3`, the first /data pre-booted with Aurora in the system image.
+
+### microG defaults and GsfProxy (2026-12-03)
+
+On `preboot-2`, microG's Self-Check flagged two things: microG Services
+Framework was not installed, and GmsCore lacked five permissions (read and
+write shared storage, GET_ACCOUNTS, RECEIVE_SMS and "appear on top").
+Device registration, Cloud Messaging and every Play Store services switch
+were off, so no app got push messages until the user turned them on in
+microG Settings.
+
+- GsfProxy 0.1.0 (`com.google.android.gsf`, microG's last release, from
+  2016) is a product app in `/product/app/GsfProxy`. fetch.sh pins it, and
+  build.sh checks that microG's certificate signs it. Its one service hands
+  old C2DM apps' registrations to GmsCore. It targets SDK 23, the oldest
+  that Android 16 installs.
+- default-permissions-microg.xml grants GmsCore GET_ACCOUNTS,
+  READ_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE and RECEIVE_SMS, and
+  Companion ACCESS_COARSE_LOCATION. Android applies these on a first boot
+  only, so /data was pre-booted again.
+- "Appear on top" is an app-op, so android-preboot.sh sets it before the
+  shutdown. Android 16 keeps app-op modes in the permission module's
+  `access.abx` (`/data/misc_de/0/apexdata/com.android.permission/`) and
+  saves it a few seconds after a change. The first pre-boot shut down
+  before that save, and the next boot had the mode at its default. The
+  script now waits until the file is newer than the change (2 s).
+- Once Android has shut down, android-preboot.sh turns these on in
+  GmsCore's `com.google.android.gms_preferences.xml`: device registration
+  (`checkin_enable_service`), Cloud Messaging (`gcm_enable_mcs_service`),
+  license verification (`vending_licensing`), on-demand components
+  (`vending_split_install`) and asset delivery (`vending_asset_delivery`).
+  The keys come from flipping each switch in microG Settings and comparing
+  the file. Writing them while Android runs does not work: a running
+  GmsCore writes its cached preferences back, and a check-in during the
+  pre-boot would give every visitor the same Android ID and push token.
+  Billing (`vending_billing`), which microG calls experimental and warns
+  "may lead to loss of money", stays off, as do "Automatically add free apps
+  to library", which adds apps to the user's Google account, and "device
+  information sync".
+- The same edit removes `device_profile_serial`. `preboot-2` carried one
+  (`008741A7D7D1E7E3`), so every visitor who turned on registration would
+  have checked in with the same serial. GmsCore makes a new one when it is
+  missing.
+
+The /data template is now `preboot-3`, 34.4 MiB gzipped (28.1 MiB before;
+Aurora is pre-booted in it too). In Node with the network, on copies of it,
+Self-Check passed every item, GmsCore checked in on its own after boot
+(`Checked in as 3167b7e2ad47de0c`), and Cloud Messaging logged in to
+mtalk.google.com:5228. Boots from three pre-boots made different serials
+(`008741A5A5B3C6C4`, `008741C3A5F2E4C4`, `008741D5A1E2E4B7`). Not tested
+yet: check-in and push through the browser's Wisp relay, and signing in
+with a Google account.

@@ -7,7 +7,9 @@
 # with microG's own certificate, and so, unless a secure lock screen is set,
 # the window manager does not wait 5 s before boot completes for a keyguard
 # whose service is not bound yet: SystemUI's keyguard is up only after boot
-# here, so that wait always timed out and delayed boot_completed. Aurora Store
+# here, so that wait always timed out and delayed boot_completed. GsfProxy
+# (com.google.android.gsf) is a product app: it hands old C2DM apps'
+# registrations to GmsCore. Aurora Store
 # (its preload build) is a privileged product app too: with INSTALL_PACKAGES
 # and DELETE_PACKAGES it installs and removes apps without asking for each,
 # and aurora.rc turns on its "Install unknown apps" after boot unless the
@@ -22,6 +24,7 @@ W=$R/microg-build
 S=$W/stage
 GMS=/dl/microg/com.google.android.gms-252432036.apk
 VENDING=/dl/microg/com.android.vending-84022636.apk
+GSF=/dl/microg/GsfProxy-0.1.0.apk
 AURORA=/dl/aurora/AuroraStore-preload-4.8.5.apk
 MICROG_SHA256=9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165
 GOOGLE_SHA256=f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83
@@ -43,6 +46,7 @@ cd $W
 
 verify $GMS $MICROG_SHA256
 verify $VENDING $MICROG_SHA256
+verify $GSF $MICROG_SHA256
 verify $AURORA $AURORA_SHA256
 cert $GMS > microg.der
 check microg.der $MICROG_SHA256
@@ -81,6 +85,7 @@ P=$S/system/product
 install -D -m 644 services.jar $S/system/framework/services.jar
 install -D -m 644 $GMS $P/priv-app/GmsCore/GmsCore.apk
 install -D -m 644 $VENDING $P/priv-app/MicrogCompanion/MicrogCompanion.apk
+install -D -m 644 $GSF $P/app/GsfProxy/GsfProxy.apk
 mkdir -p $P/priv-app/GmsCore/lib/arm64
 unzip -q -o -j $GMS 'lib/arm64-v8a/*.so' -d $P/priv-app/GmsCore/lib/arm64
 chmod 644 $P/priv-app/GmsCore/lib/arm64/*.so
