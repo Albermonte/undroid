@@ -1,3 +1,5 @@
+<img src=".github/banner.svg" alt="A gold Android phone breaking out of a browser tab" width="100%">
+
 # <img src="web/favicon.svg" alt="" width="36" height="36" align="absmiddle"> Undroid 16
 
 Android 16 in a browser tab, with [microG](https://microg.org/) in place of Google Play services. [redroid](https://github.com/remote-android/redroid-doc) 16 runs on a Linux kernel compiled to WebAssembly, with its own display. Nothing is streamed from a server.
