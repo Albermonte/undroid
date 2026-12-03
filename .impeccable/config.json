@@ -1,0 +1,36 @@
+{
+  "buildPath": "code",
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          "web/index.html"
+        ],
+        "createdAt": "2026-12-03T18:34:09.901Z",
+        "reason": "user requested this note smaller ('make it smaller', 2026-12-03): 11px mono file-type meta beside Install app, not body copy"
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "web/index.html"
+        ],
+        "createdAt": "2026-12-03T18:39:38.239Z",
+        "reason": "agent triage: L461 is the <kbd>Esc</kbd> keycap (1px border, 2px bottom, 4px radius), a keyboard-key convention documented in DESIGN.md, not an accent bar on a card"
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "web/index.html"
+        ],
+        "createdAt": "2026-12-03T18:39:38.260Z",
+        "reason": "agent triage: the only nesting is the navy stage holding the device frame and screen, the signature 'Stage with Device Frame' set in the direction contract and DESIGN.md; the column has no cards"
+      }
+    ]
+  }
+}

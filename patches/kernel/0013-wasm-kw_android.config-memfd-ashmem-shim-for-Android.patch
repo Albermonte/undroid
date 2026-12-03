@@ -1,0 +1,24 @@
+From f6afeff5d821f58abe2bcd3221c9971e3cfcd84b Mon Sep 17 00:00:00 2001
+From: Undroid <undroid@localhost>
+Date: Wed, 2 Dec 2026 19:56:42 +0000
+Subject: [PATCH 13/16] wasm: kw_android.config: memfd ashmem shim for Android
+ 16
+
+Android 16's gralloc/libcutils needs MEMFD_ASHMEM_SHIM to use memfd.
+---
+ arch/wasm/configs/kw_android.config | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/arch/wasm/configs/kw_android.config b/arch/wasm/configs/kw_android.config
+index bec1461bb..78c75fd57 100644
+--- a/arch/wasm/configs/kw_android.config
++++ b/arch/wasm/configs/kw_android.config
+@@ -108,3 +108,5 @@ CONFIG_UTS_NS_OSRELEASE=y
+ CONFIG_PROC_CONFIG_GZ_WRITABLE=y
+ 
+ # CONFIG_BPF_CGDEV_ONLY is not set
++
++CONFIG_MEMFD_ASHMEM_SHIM=y
+-- 
+2.43.0
+

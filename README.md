@@ -1,0 +1,78 @@
+# <img src="web/favicon.svg" alt="" width="36" height="36" align="absmiddle"> Undroid 16
+
+Android 16 in a browser tab, with [microG](https://microg.org/) in place of Google Play services. [redroid](https://github.com/remote-android/redroid-doc) 16 runs on a Linux kernel compiled to WebAssembly, with its own display. Nothing is streamed from a server.
+
+It started from [Undroid](https://github.com/PycKamil/undroid) by [@KamilPyc](https://x.com/KamilPyc), which runs Android 13 (LineageOS 20) the same way. The kernel in the browser is [unkernel](https://unkernel.dev) by [@_pi0_](https://x.com/_pi0_). [Credits](#credits) lists everything this project builds on.
+
+It has been tested in Chrome. The page needs WebGL 2 and cross-origin isolation, which the server sets. There is no Google Play Store, but Aurora Store comes installed and gets apps from Google Play. 32-bit APKs do not run, because the image is 64-bit only.
+
+## Run it
+
+Node 24 or newer.
+
+```sh
+npm install
+npm run fetch-alpine
+npm run dev
+```
+
+The page is at <http://127.0.0.1:8788/>. `fetch-alpine` downloads the Alpine image this version of unkernel publishes and puts it in `distros/`. The filename is pinned in `web/android.js`.
+
+Booting Android also needs the kernel and the system images. Those are built, and they are not in this repo. `npm run dev` prints whichever of these are missing:
+
+| file | where |
+| --- | --- |
+| `kernel.wasm`, `base.cpio` | `run/` |
+| `system.img`, `vendor.img` | `run/` |
+| `data-redroid16-preboot-2.kwsparse.gz` | `run/` |
+| `alpine.erofs` | `distros/` |
+
+[docker/README.md](docker/README.md) explains how to build the kernel and the images. Android 16's are in its section "Android 16: redroid and microG". The kernel patches are `patches/kernel/` and `patches/unkernel/`. When the images exist, copy them into `run/` and start the server again.
+
+`/data` stays in the browser (OPFS, or IndexedDB in a private window), so the phone you set up is the one that comes back. Android's internet goes through the dev server's Wisp relay at `/wisp/`, which, like the hosted Worker's, refuses private and loopback addresses and mail ports.
+
+`UNDROID_OPEN=0` serves without opening a browser. `UNDROID_PORT` changes the port.
+
+### The page
+
+| query | |
+| --- | --- |
+| `cpus=2` or `cpus=4` | vCPUs. Default 4. |
+| `mem=1024` or `mem=2048` | guest RAM in MiB. Default 2048. |
+| `net=0` | do not attach a network relay |
+| `wayland=0` | scan out through KMS instead of Wayland |
+| `idle=1` | draw the page and do not boot |
+
+## What is in the box
+
+`web/` is the page. It boots unkernel with the Android kernel, an Alpine initramfs, read-only `system.img` and `vendor.img`, and a writable `/data` disk. On the first visit `/data` is filled from a template made by booting Android once in Node, so the browser skips Android's first-boot setup. The scripts in `docker/` are copied into the guest and start Android: init, the display and the network. redroid's composer hands each frame to `redroid-scanout`, which shows it with KMS on the page's WebGL 2 (virgl) GPU.
+
+The system image is redroid 16 with microG GmsCore and Companion as privileged apps. [Aurora Store](https://auroraoss.com/) is a privileged app too, with its "Install unknown apps" switch on by default, so it installs apps without a confirmation for each one. `services.jar` is patched twice. The package manager reports Google's certificate for microG's two apps, but only while they carry microG's own. Boot no longer waits 5 s for a keyguard that is not running yet, unless a secure lock screen is set. [docker/README.md](docker/README.md) has the details and the boot-time measurements.
+
+## Deploy
+
+`npm run build` writes the static site to `.build/site`. The disk images become 1 MiB pieces that the page's service worker reads, and the `/data` template becomes 16 MiB parts that the page joins, since Cloudflare serves files of at most 25 MiB. `npm run deploy` publishes the site with the Worker in `cloudflare/worker.js`, which also relays the guest's network.
+
+`wrangler.jsonc` still names undroid.dev, the original project's site. Before deploying, put your own domain in its routes, `CANONICAL_ORIGIN` and `ALLOWED_ORIGINS`, build with `SITE_ORIGIN` set to it, and set the Worker secret `WISP_SECRET`.
+
+## Credits
+
+- [Undroid](https://github.com/PycKamil/undroid) by [@KamilPyc](https://x.com/KamilPyc): the page, the guest scripts, the Worker and its network relay, kernel patches 0001 to 0010, the unkernel patches, and the Android 13 setup in docker/README.md. This project began as a copy of it at commit `af35b0a`.
+- [unkernel](https://github.com/pithings/unkernel) by [@_pi0_](https://x.com/_pi0_): the Linux kernel compiled to WebAssembly, its AArch64 emulator and the browser SDK, including virglrenderer for the GPU.
+- [wland](https://github.com/pithings/wland): Wayland frames in the page.
+- [redroid](https://github.com/remote-android/redroid-doc): the Android 16 system and vendor images, built from [AOSP](https://source.android.com/). `redroid-scanout` speaks the stream protocol of redroid's composer.
+- [microG](https://microg.org/) ([GmsCore](https://github.com/microg/GmsCore)): GmsCore and Companion, in place of Google Play services.
+- [Apktool](https://apktool.org/): takes services.jar apart and puts it back together for the patches.
+- The [Android common kernel](https://android.googlesource.com/kernel/common/): xt_quota2 (patch 0006) and the memfd ashmem shim (patch 0012).
+- The [Linux kernel](https://kernel.org/), which the patches under `patches/kernel/` change.
+- [Alpine Linux](https://alpinelinux.org/): the userland that starts Android's init.
+- The [Wisp protocol](https://github.com/MercuryWorkshop/wisp-protocol) by Mercury Workshop: how the relay carries the guest's TCP connections.
+- [LineageOS](https://lineageos.org/) and [Waydroid](https://waydro.id/): the images behind the Android 13 setup this started from.
+
+## License
+
+MIT, for the page, the scripts and the worker. See [LICENSE](LICENSE), which keeps Undroid's copyright notice.
+
+The patches under `patches/kernel/` are changes to the Linux kernel, which is GPL-2.0-only. [unkernel](https://github.com/pithings/unkernel) is MIT and GPL-2.0-only. [wland](https://github.com/pithings/wland) is MPL-2.0 AND MIT. redroid, microG and the packages inside the images keep their own licenses.
+
+Android is a trademark of Google LLC.

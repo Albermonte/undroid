@@ -1,0 +1,70 @@
+From 5b0325dce964a18cc8e79ff05dc11018bc3c7246 Mon Sep 17 00:00:00 2001
+From: Undroid <undroid@localhost>
+Date: Wed, 2 Dec 2026 20:18:40 +0000
+Subject: [PATCH 14/16] bpf: report interpreted programs as JIT-compiled
+ (BPF_INTERP_AS_JIT)
+
+Android 16's NetBpfLoad rejects every program whose jited_prog_len is 0 ("Kernel eBPF JIT failure") and netd then aborts on the missing pins. Kernels without a JIT (wasm) can report the translated instructions instead.
+---
+ kernel/bpf/Kconfig   | 11 +++++++++++
+ kernel/bpf/syscall.c |  8 ++++++--
+ 2 files changed, 17 insertions(+), 2 deletions(-)
+
+diff --git a/kernel/bpf/Kconfig b/kernel/bpf/Kconfig
+index ba2fa4ce4..473b0d772 100644
+--- a/kernel/bpf/Kconfig
++++ b/kernel/bpf/Kconfig
+@@ -54,6 +54,17 @@ config BPF_CGDEV_ONLY
+ 
+ 	  If unsure, say N.
+ 
++config BPF_INTERP_AS_JIT
++	bool "Report interpreted programs as JIT-compiled"
++	depends on BPF_SYSCALL && !BPF_JIT
++	help
++	  Without a JIT every program runs in the interpreter, and
++	  BPF_OBJ_GET_INFO_BY_FD reports a jited_prog_len of 0. Android's
++	  NetBpfLoad (25Q2+) takes that for a JIT failure and loads none of
++	  its network programs. Report the translated instructions as the
++	  program's native image instead: a JIT dump (bpftool prog dump
++	  jited) then returns eBPF bytecode, not machine code.
++
+ config BPF_JIT
+ 	bool "Enable BPF Just In Time compiler"
+ 	depends on BPF
+diff --git a/kernel/bpf/syscall.c b/kernel/bpf/syscall.c
+index 96217b993..8f6266574 100644
+--- a/kernel/bpf/syscall.c
++++ b/kernel/bpf/syscall.c
+@@ -5227,6 +5227,8 @@ static int bpf_prog_get_info_by_fd(struct file *file,
+ 		info.jited_prog_len = 0;
+ 		for (i = 0; i < prog->aux->func_cnt; i++)
+ 			info.jited_prog_len += prog->aux->func[i]->jited_len;
++	} else if (IS_ENABLED(CONFIG_BPF_INTERP_AS_JIT) && !prog->jited) {
++		info.jited_prog_len = bpf_prog_insn_size(prog);
+ 	} else {
+ 		info.jited_prog_len = prog->jited_len;
+ 	}
+@@ -5256,7 +5258,9 @@ static int bpf_prog_get_info_by_fd(struct file *file,
+ 						break;
+ 				}
+ 			} else {
+-				if (copy_to_user(uinsns, prog->bpf_func, ulen))
++				const void *img = prog->jited ? (const void *)prog->bpf_func : prog->insnsi;
++
++				if (copy_to_user(uinsns, img, ulen))
+ 					return -EFAULT;
+ 			}
+ 		} else {
+@@ -5313,7 +5317,7 @@ static int bpf_prog_get_info_by_fd(struct file *file,
+ 						return -EFAULT;
+ 				}
+ 			} else {
+-				func_len = prog->jited_len;
++				func_len = info.jited_prog_len;
+ 				if (put_user(func_len, &user_lens[0]))
+ 					return -EFAULT;
+ 			}
+-- 
+2.43.0
+

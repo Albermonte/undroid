@@ -1,0 +1,117 @@
+.class final Lcom/android/server/pm/MicrogSpoof;
+.super Ljava/lang/Object;
+
+.method static apply(Landroid/content/pm/PackageInfo;)Landroid/content/pm/PackageInfo;
+    .locals 4
+
+    if-eqz p0, :done
+
+    iget-object v0, p0, Landroid/content/pm/PackageInfo;->packageName:Ljava/lang/String;
+
+    const-string/jumbo v1, "com.google.android.gms"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :match
+
+    const-string/jumbo v1, "com.android.vending"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :done
+
+    :match
+    new-instance v0, Landroid/content/pm/Signature;
+
+    const-string/jumbo v1, "@MICROG_CERT@"
+
+    invoke-direct {v0, v1}, Landroid/content/pm/Signature;-><init>(Ljava/lang/String;)V
+
+    const/4 v1, 0x1
+
+    new-array v1, v1, [Landroid/content/pm/Signature;
+
+    new-instance v2, Landroid/content/pm/Signature;
+
+    const-string/jumbo v3, "@GOOGLE_CERT@"
+
+    invoke-direct {v2, v3}, Landroid/content/pm/Signature;-><init>(Ljava/lang/String;)V
+
+    const/4 v3, 0x0
+
+    aput-object v2, v1, v3
+
+    iget-object v2, p0, Landroid/content/pm/PackageInfo;->signatures:[Landroid/content/pm/Signature;
+
+    invoke-static {v0, v2}, Lcom/android/server/pm/MicrogSpoof;->isOnly(Landroid/content/pm/Signature;[Landroid/content/pm/Signature;)Z
+
+    move-result v2
+
+    if-eqz v2, :signing_info
+
+    iput-object v1, p0, Landroid/content/pm/PackageInfo;->signatures:[Landroid/content/pm/Signature;
+
+    :signing_info
+    iget-object v2, p0, Landroid/content/pm/PackageInfo;->signingInfo:Landroid/content/pm/SigningInfo;
+
+    if-eqz v2, :done
+
+    invoke-virtual {v2}, Landroid/content/pm/SigningInfo;->getApkContentsSigners()[Landroid/content/pm/Signature;
+
+    move-result-object v2
+
+    invoke-static {v0, v2}, Lcom/android/server/pm/MicrogSpoof;->isOnly(Landroid/content/pm/Signature;[Landroid/content/pm/Signature;)Z
+
+    move-result v2
+
+    if-eqz v2, :done
+
+    :try_start
+    new-instance v2, Landroid/content/pm/SigningDetails;
+
+    const/4 v3, 0x2
+
+    invoke-direct {v2, v1, v3}, Landroid/content/pm/SigningDetails;-><init>([Landroid/content/pm/Signature;I)V
+    :try_end
+    .catch Ljava/security/cert/CertificateException; {:try_start .. :try_end} :done
+
+    new-instance v3, Landroid/content/pm/SigningInfo;
+
+    invoke-direct {v3, v2}, Landroid/content/pm/SigningInfo;-><init>(Landroid/content/pm/SigningDetails;)V
+
+    iput-object v3, p0, Landroid/content/pm/PackageInfo;->signingInfo:Landroid/content/pm/SigningInfo;
+
+    :done
+    return-object p0
+.end method
+
+.method private static isOnly(Landroid/content/pm/Signature;[Landroid/content/pm/Signature;)Z
+    .locals 2
+
+    if-eqz p1, :no
+
+    array-length v0, p1
+
+    const/4 v1, 0x1
+
+    if-ne v0, v1, :no
+
+    const/4 v0, 0x0
+
+    aget-object v0, p1, v0
+
+    invoke-virtual {p0, v0}, Landroid/content/pm/Signature;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    return v0
+
+    :no
+    const/4 v0, 0x0
+
+    return v0
+.end method

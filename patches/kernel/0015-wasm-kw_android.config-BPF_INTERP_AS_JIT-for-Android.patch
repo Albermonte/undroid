@@ -1,0 +1,22 @@
+From 2f2ab4478684c4c11ceaefb5ae3fcef41d5e0563 Mon Sep 17 00:00:00 2001
+From: Undroid <undroid@localhost>
+Date: Wed, 2 Dec 2026 20:18:40 +0000
+Subject: [PATCH 15/16] wasm: kw_android.config: BPF_INTERP_AS_JIT for Android
+ 16's NetBpfLoad
+
+---
+ arch/wasm/configs/kw_android.config | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/arch/wasm/configs/kw_android.config b/arch/wasm/configs/kw_android.config
+index 78c75fd57..64bd81d1b 100644
+--- a/arch/wasm/configs/kw_android.config
++++ b/arch/wasm/configs/kw_android.config
+@@ -110,3 +110,4 @@ CONFIG_PROC_CONFIG_GZ_WRITABLE=y
+ # CONFIG_BPF_CGDEV_ONLY is not set
+ 
+ CONFIG_MEMFD_ASHMEM_SHIM=y
++CONFIG_BPF_INTERP_AS_JIT=y
+-- 
+2.43.0
+

@@ -1,0 +1,25 @@
+From 7932633ff5724f51b11d83bce1ec4c0561b4ab5c Mon Sep 17 00:00:00 2001
+From: Undroid <undroid@localhost>
+Date: Wed, 2 Dec 2026 22:04:26 +0000
+Subject: [PATCH 16/16] wasm: kw_android_smp.config: cpuset v1 for Android 16
+
+Android 16's cgroups.json mounts the v1 cpuset controller at /dev/cpuset. CPUSETS depends on SMP, so the option lives in a fragment only the SMP Android kernel merges.
+---
+ arch/wasm/configs/kw_android_smp.config | 5 +++++
+ 1 file changed, 5 insertions(+)
+ create mode 100644 arch/wasm/configs/kw_android_smp.config
+
+diff --git a/arch/wasm/configs/kw_android_smp.config b/arch/wasm/configs/kw_android_smp.config
+new file mode 100644
+index 000000000..f2aadc7a7
+--- /dev/null
++++ b/arch/wasm/configs/kw_android_smp.config
+@@ -0,0 +1,5 @@
++# unkernel Android SMP kernel: merged over kw_defconfig, kw_smp.config and
++# kw_android.config (kernel/build.sh android-smp).
++# Android 16's cgroups.json mounts the cgroup v1 cpuset controller at
++# /dev/cpuset; cpusets need SMP.
++CONFIG_CPUSETS_V1=y
+-- 
+2.43.0
+

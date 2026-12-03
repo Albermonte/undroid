@@ -1,0 +1,9 @@
+service aurora_install_sources /system/bin/sh /product/bin/aurora-install-sources.sh
+    user system
+    group system
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1
+    start aurora_install_sources

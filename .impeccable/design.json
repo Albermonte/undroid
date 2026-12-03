@@ -1,0 +1,505 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T18:25:46Z",
+  "title": "Design System: Undroid 16",
+  "extensions": {
+    "colorMeta": {
+      "navy": {
+        "role": "primary",
+        "displayName": "Deep Navy",
+        "canonical": "#040724",
+        "tonalRamp": [
+          "#040724",
+          "#1d203a",
+          "#363950",
+          "#4f5166",
+          "#686a7c",
+          "#9b9ca7",
+          "#cdcdd3",
+          "#f2f3f4"
+        ]
+      },
+      "navy-90": {
+        "role": "primary",
+        "displayName": "Bezel Navy",
+        "canonical": "#1d203a",
+        "tonalRamp": [
+          "#040724",
+          "#1d203a",
+          "#363950",
+          "#4f5166",
+          "#686a7c",
+          "#9b9ca7",
+          "#cdcdd3",
+          "#f2f3f4"
+        ]
+      },
+      "gold": {
+        "role": "secondary",
+        "displayName": "Brand Gold",
+        "canonical": "#ffb700",
+        "tonalRamp": [
+          "#9d0020",
+          "#e93700",
+          "#f27700",
+          "#ffb700",
+          "#ffc758",
+          "#ffd785",
+          "#ffefc5",
+          "#fff8e4"
+        ]
+      },
+      "gold-100": {
+        "role": "secondary",
+        "displayName": "Gold Cream",
+        "canonical": "#ffefc5",
+        "tonalRamp": [
+          "#9d0020",
+          "#e93700",
+          "#f27700",
+          "#ffb700",
+          "#ffc758",
+          "#ffd785",
+          "#ffefc5",
+          "#fff8e4"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#424242",
+          "#606060",
+          "#838383",
+          "#a4a4a4",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      },
+      "black": {
+        "role": "neutral",
+        "displayName": "Screen Black",
+        "canonical": "#000000",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#424242",
+          "#606060",
+          "#838383",
+          "#a4a4a4",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      },
+      "navy-80": {
+        "role": "neutral",
+        "displayName": "Night Slate",
+        "canonical": "#363950",
+        "tonalRamp": [
+          "#040724",
+          "#1d203a",
+          "#363950",
+          "#4f5166",
+          "#686a7c",
+          "#9b9ca7",
+          "#cdcdd3",
+          "#f2f3f4"
+        ]
+      },
+      "navy-70": {
+        "role": "neutral",
+        "displayName": "Slate Ink",
+        "canonical": "#4f5166",
+        "tonalRamp": [
+          "#040724",
+          "#1d203a",
+          "#363950",
+          "#4f5166",
+          "#686a7c",
+          "#9b9ca7",
+          "#cdcdd3",
+          "#f2f3f4"
+        ]
+      },
+      "navy-60": {
+        "role": "neutral",
+        "displayName": "Pewter",
+        "canonical": "#686a7c",
+        "tonalRamp": [
+          "#040724",
+          "#1d203a",
+          "#363950",
+          "#4f5166",
+          "#686a7c",
+          "#9b9ca7",
+          "#cdcdd3",
+          "#f2f3f4"
+        ]
+      },
+      "navy-40": {
+        "role": "neutral",
+        "displayName": "Haze",
+        "canonical": "#9b9ca7",
+        "tonalRamp": [
+          "#040724",
+          "#1d203a",
+          "#363950",
+          "#4f5166",
+          "#686a7c",
+          "#9b9ca7",
+          "#cdcdd3",
+          "#f2f3f4"
+        ]
+      },
+      "navy-30": {
+        "role": "neutral",
+        "displayName": "Fog",
+        "canonical": "#b4b5bd",
+        "tonalRamp": [
+          "#040724",
+          "#1d203a",
+          "#363950",
+          "#4f5166",
+          "#686a7c",
+          "#9b9ca7",
+          "#cdcdd3",
+          "#f2f3f4"
+        ]
+      },
+      "navy-20": {
+        "role": "neutral",
+        "displayName": "Pale Slate",
+        "canonical": "#cdcdd3",
+        "tonalRamp": [
+          "#040724",
+          "#1d203a",
+          "#363950",
+          "#4f5166",
+          "#686a7c",
+          "#9b9ca7",
+          "#cdcdd3",
+          "#f2f3f4"
+        ]
+      },
+      "navy-10": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e6e6e9",
+        "tonalRamp": [
+          "#040724",
+          "#1d203a",
+          "#363950",
+          "#4f5166",
+          "#686a7c",
+          "#9b9ca7",
+          "#cdcdd3",
+          "#f2f3f4"
+        ]
+      },
+      "navy-5": {
+        "role": "neutral",
+        "displayName": "Wash",
+        "canonical": "#f2f3f4",
+        "tonalRamp": [
+          "#040724",
+          "#1d203a",
+          "#363950",
+          "#4f5166",
+          "#686a7c",
+          "#9b9ca7",
+          "#cdcdd3",
+          "#f2f3f4"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The page's one H1, balanced; 36px on phones."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Titles on the navy covers inside the screen: boot and error."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "The lede paragraph in the column."
+      },
+      "body-list": {
+        "displayName": "Body list",
+        "purpose": "Instruction rows beside 24px Phosphor icons."
+      },
+      "body-small": {
+        "displayName": "Body small",
+        "purpose": "Sentences on the boot and error covers, capped at 30ch (34ch for errors)."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "The restart note under the settings and the install toast."
+      },
+      "fine-print": {
+        "displayName": "Fine print",
+        "purpose": "Credits and the legal notice in the footer."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "The primary pill label."
+      },
+      "button-small": {
+        "displayName": "Button small",
+        "purpose": "Labels on the white pills over the Android screen."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase mono setting names and the Boot log disclosure."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Accepted file types and ABI, two stacked lines beside the install button."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Segment options and read-only setting values."
+      },
+      "data-small": {
+        "displayName": "Data small",
+        "purpose": "Keycaps, and the boot timer with +0.04em tracking and tabular figures."
+      }
+    },
+    "shadows": [
+      {
+        "name": "device-lift",
+        "value": "inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 28px 64px -12px rgba(0, 0, 0, 0.6)",
+        "purpose": "The device frame on the stage; the inset hairline catches the frame's edge."
+      },
+      {
+        "name": "toast",
+        "value": "0 10px 28px -6px rgba(0, 0, 0, 0.55)",
+        "purpose": "The install status floating over the Android screen."
+      },
+      {
+        "name": "floating-button",
+        "value": "0 4px 18px rgba(0, 0, 0, 0.45)",
+        "purpose": "The round install button on the screen (phones and home-screen app)."
+      },
+      {
+        "name": "stage-edge-dark",
+        "value": "inset 0 0 0 1px #1d203a",
+        "purpose": "Dark scheme only: separates the navy stage from the navy page."
+      },
+      {
+        "name": "screen-focus",
+        "value": "0 0 0 2px rgba(255, 255, 255, 0.55)",
+        "purpose": "Keyboard focus on the Android screen."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Every transition: fast start, soft settle."
+      },
+      {
+        "name": "state-change",
+        "value": "0.2s",
+        "purpose": "State feedback: background and colour changes on the primary button and segment options. Outside the motion grammar."
+      },
+      {
+        "name": "press",
+        "value": "translateY(1px)",
+        "purpose": "State feedback: the primary button while pressed."
+      },
+      {
+        "name": "progress",
+        "value": "width 0.8s",
+        "purpose": "The boot progress fill easing toward the next stage."
+      },
+      {
+        "name": "handoff",
+        "value": "opacity 0.6s, filter blur(10px) 0.6s; removed at 650ms",
+        "purpose": "Boot cover dissolve on boot completed; focus then moves to the screen."
+      },
+      {
+        "name": "stack-turn",
+        "value": "192s linear infinite, rotate(-160deg) to rotate(200deg)",
+        "purpose": "Each hexagon layer turning around the stack centre while Android boots; paused on html.settled."
+      },
+      {
+        "name": "stack-layer-delay",
+        "value": "0.4s",
+        "purpose": "Start offset between consecutive stack layers (layer n starts at n * 0.4s)."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "Stack static; cover and progress transitions off."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stacked",
+        "value": "(max-width: 899px), (max-aspect-ratio: 1 / 1)"
+      },
+      {
+        "name": "phone",
+        "value": "(max-width: 520px)"
+      },
+      {
+        "name": "touch",
+        "value": "(pointer: coarse)"
+      },
+      {
+        "name": "home-screen-app",
+        "value": "html.phone: display-mode standalone, fullscreen or minimal-ui, navigator.standalone, or ?phone"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The page's one main action, Install app: a solid pill with a trailing caret. White with navy text in the dark scheme.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Install app<svg width=\"16\" height=\"16\" viewBox=\"0 0 256 256\" aria-hidden=\"true\"><path d=\"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z\"/></svg></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 22px; font: 500 15px var(--sans, \"Manrope\", system-ui, Arial, sans-serif); letter-spacing: -0.01em; color: var(--solid-ink, #ffffff); background: var(--solid, #040724); border: 0; border-radius: 999px; cursor: pointer; transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-primary svg { fill: currentColor; flex: none; } .ds-btn-primary:hover { background: var(--solid-hover, #1d203a); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 2px solid var(--ink, #040724); outline-offset: 3px; } .ds-btn-primary:disabled { opacity: 0.4; cursor: default; transform: none; background: var(--solid, #040724); }"
+    },
+    {
+      "name": "Light Pill",
+      "kind": "button",
+      "refersTo": "button-light",
+      "description": "White pill used on navy or on the Android screen, such as Reload on the error cover. Same in both schemes.",
+      "html": "<div class=\"ds-on-navy\"><button class=\"ds-btn-light\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 256 256\" aria-hidden=\"true\"><path d=\"M240,56v48a8,8,0,0,1-8,8H184a8,8,0,0,1,0-16H211.4L184.81,71.64l-.25-.24a80,80,0,1,0-1.67,114.78,8,8,0,0,1,11,11.63A95.44,95.44,0,0,1,128,224h-1.32A96,96,0,1,1,195.75,60L224,85.8V56a8,8,0,1,1,16,0Z\"/></svg>Reload</button></div>",
+      "css": ".ds-on-navy { display: flex; justify-content: center; padding: 32px; background: var(--navy, #040724); border-radius: 12px; } .ds-btn-light { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; font: 500 14px var(--sans, \"Manrope\", system-ui, Arial, sans-serif); color: var(--navy, #040724); background: #ffffff; border: 0; border-radius: 999px; cursor: pointer; } .ds-btn-light svg { fill: currentColor; flex: none; } .ds-btn-light:hover { background: var(--navy-10, #e6e6e9); } .ds-btn-light:focus-visible { outline: 2px solid #ffffff; outline-offset: 3px; }"
+    },
+    {
+      "name": "Settings Rows with Segmented Choices",
+      "kind": "chip",
+      "refersTo": "segment-option",
+      "description": "Uppercase mono labels beside pill segment groups and read-only values. The selected option takes the solid colour; changing one restarts Android. The same group style, with 16px Phosphor icons, is the System / Light / Dark theme switch beside the lockup; it applies at once and never restarts Android.",
+      "html": "<div class=\"ds-rows\"><span class=\"ds-k\">CPUs</span><div class=\"ds-seg\" role=\"group\"><button type=\"button\" aria-pressed=\"false\">2</button><button type=\"button\" aria-pressed=\"true\">4</button></div><span class=\"ds-k\">Memory</span><div class=\"ds-seg\" role=\"group\"><button type=\"button\" aria-pressed=\"false\">1024 MB</button><button type=\"button\" aria-pressed=\"true\">2048 MB</button></div><span class=\"ds-k\">Storage</span><span class=\"ds-v\">This browser · OPFS</span></div>",
+      "css": ".ds-rows { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; align-items: center; color: var(--ink, #040724); } .ds-k { font: 400 12px/1.4 var(--mono, \"JetBrains Mono\", ui-monospace, Menlo, Consolas, monospace); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2, #4f5166); } .ds-seg { display: inline-flex; justify-self: start; padding: 2px; border: 1px solid var(--line, #e6e6e9); border-radius: 999px; } .ds-seg button { font: 500 13px/1 var(--mono, \"JetBrains Mono\", ui-monospace, Menlo, Consolas, monospace); color: var(--ink-2, #4f5166); background: transparent; border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer; transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1); } .ds-seg button:hover { background: var(--hover, #f2f3f4); color: var(--ink, #040724); } .ds-seg button[aria-pressed=\"true\"] { background: var(--solid, #040724); color: var(--solid-ink, #ffffff); cursor: default; } .ds-seg button:focus-visible { outline: 2px solid var(--ink, #040724); outline-offset: 1px; } .ds-v { font: 500 13px/1.4 var(--mono, \"JetBrains Mono\", ui-monospace, Menlo, Consolas, monospace); color: var(--ink, #040724); }"
+    },
+    {
+      "name": "Headline",
+      "kind": "custom",
+      "refersTo": "display",
+      "description": "The H1: Manrope 500 at -0.04em, balanced over two lines, with no ornament.",
+      "html": "<h1 class=\"ds-h1\">Android in your browser</h1>",
+      "css": ".ds-h1 { margin: 0; font: 500 clamp(40px, 3.6vw, 52px)/1.08 var(--sans, \"Manrope\", system-ui, Arial, sans-serif); letter-spacing: -0.04em; color: var(--ink, #040724); text-wrap: balance; }"
+    },
+    {
+      "name": "Instruction List",
+      "kind": "custom",
+      "refersTo": "body-list",
+      "description": "Gesture rows: a bare 24px Phosphor icon in ink, a sentence in secondary text, keycaps inline.",
+      "html": "<ul class=\"ds-how\"><li><svg width=\"24\" height=\"24\" viewBox=\"0 0 256 256\" aria-hidden=\"true\"><path d=\"M56,76a60,60,0,0,1,120,0,8,8,0,0,1-16,0,44,44,0,0,0-88,0,8,8,0,1,1-16,0Zm140,44a27.9,27.9,0,0,0-13.36,3.39A28,28,0,0,0,144,106.7V76a28,28,0,0,0-56,0v80l-3.82-6.13a28,28,0,0,0-48.41,28.17l29.32,50A8,8,0,1,0,78.89,220L49.6,170a12,12,0,1,1,20.78-12l.14.23,18.68,30A8,8,0,0,0,104,184V76a12,12,0,0,1,24,0v68a8,8,0,1,0,16,0V132a12,12,0,0,1,24,0v20a8,8,0,0,0,16,0v-4a12,12,0,0,1,24,0v36c0,21.61-7.1,36.3-7.16,36.42a8,8,0,0,0,3.58,10.73A7.9,7.9,0,0,0,208,232a8,8,0,0,0,7.16-4.42c.37-.73,8.85-18,8.85-43.58V148A28,28,0,0,0,196,120Z\"/></svg><span>Click and drag to tap and swipe.</span></li><li><svg width=\"24\" height=\"24\" viewBox=\"0 0 256 256\" aria-hidden=\"true\"><path d=\"M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,144H32V64H224V192Zm-16-64a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16H200A8,8,0,0,1,208,128Zm0-32a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16H200A8,8,0,0,1,208,96ZM72,160a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16h8A8,8,0,0,1,72,160Zm96,0a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,160Zm40,0a8,8,0,0,1-8,8h-8a8,8,0,0,1,0-16h8A8,8,0,0,1,208,160Z\"/></svg><span>Type with your keyboard. <kbd class=\"ds-kbd\">Esc</kbd> goes back.</span></li><li><svg width=\"24\" height=\"24\" viewBox=\"0 0 256 256\" aria-hidden=\"true\"><path d=\"M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,16V152h-28.7A15.86,15.86,0,0,0,168,156.69L148.69,176H107.31L88,156.69A15.86,15.86,0,0,0,76.69,152H48V48Zm0,160H48V168H76.69L96,187.31A15.86,15.86,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40ZM90.34,125.66a8,8,0,0,1,11.32-11.32L120,132.69V72a8,8,0,0,1,16,0v60.69l18.34-18.35a8,8,0,0,1,11.32,11.32l-32,32a8,8,0,0,1-11.32,0Z\"/></svg><span>Drop an app on the screen to install it.</span></li></ul>",
+      "css": ".ds-how { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; } .ds-how li { display: grid; grid-template-columns: 24px 1fr; gap: 14px; align-items: center; font: 400 15px/1.5 var(--sans, \"Manrope\", system-ui, Arial, sans-serif); letter-spacing: -0.005em; color: var(--ink-2, #4f5166); } .ds-how svg { fill: currentColor; flex: none; color: var(--ink, #040724); } .ds-kbd { font: 500 12px/1 var(--mono, \"JetBrains Mono\", ui-monospace, Menlo, Consolas, monospace); color: var(--ink, #040724); padding: 3px 6px; border-radius: 4px; border: 1px solid var(--line, #e6e6e9); border-bottom-width: 2px; }"
+    },
+    {
+      "name": "Boot Cover",
+      "kind": "custom",
+      "refersTo": "boot-cover",
+      "description": "Navy cover over the screen while Android starts: stage line, 3px progress line and a mono elapsed counter. Dissolves with opacity and blur on boot completed.",
+      "html": "<div class=\"ds-cover\" role=\"status\"><h2>Starting Android</h2><p>Starting the Linux kernel…</p><div class=\"ds-bar\" aria-hidden=\"true\"><i style=\"width: 18%\"></i></div><span class=\"ds-time\">12s</span></div>",
+      "css": ".ds-cover { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 360px; padding: 32px; text-align: center; color: #ffffff; background: var(--navy, #040724); border-radius: 32px; font-family: var(--sans, \"Manrope\", system-ui, Arial, sans-serif); line-height: 1.5; transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), filter 0.6s cubic-bezier(0.16, 1, 0.3, 1); } .ds-cover.fading { opacity: 0; filter: blur(10px); pointer-events: none; } .ds-cover h2 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 500; letter-spacing: -0.02em; } .ds-cover p { margin: 0; color: var(--navy-30, #b4b5bd); font-size: 14px; max-width: 30ch; text-wrap: balance; } .ds-bar { width: min(200px, 64%); height: 3px; margin-top: 10px; border-radius: 2px; background: var(--navy-80, #363950); overflow: hidden; } .ds-bar > i { display: block; height: 100%; background: #ffffff; border-radius: 2px; transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1); } .ds-time { font: 500 12px/1 var(--mono, \"JetBrains Mono\", ui-monospace, Menlo, Consolas, monospace); letter-spacing: 0.04em; color: var(--navy-40, #9b9ca7); font-variant-numeric: tabular-nums; } @media (prefers-reduced-motion: reduce) { .ds-cover, .ds-bar > i { transition: none; } }"
+    },
+    {
+      "name": "Install Toast",
+      "kind": "custom",
+      "refersTo": "install-toast",
+      "description": "Install progress floating near the bottom of the Android screen; hides after 6 s unless the step is still running.",
+      "html": "<div class=\"ds-screen-demo\"><div class=\"ds-toast\" role=\"status\">Copying app.apk: 50% of 42.0 MB</div></div>",
+      "css": ".ds-screen-demo { display: flex; align-items: flex-end; justify-content: center; min-height: 140px; padding: 24px; background: #000000; border-radius: 32px; } .ds-toast { max-width: 86%; padding: 10px 14px; border-radius: 12px; background: var(--navy-90, #1d203a); color: #ffffff; font: 400 13px/1.45 var(--sans, \"Manrope\", system-ui, Arial, sans-serif); text-align: center; box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.55); }"
+    },
+    {
+      "name": "Stage with Device Frame",
+      "kind": "custom",
+      "refersTo": "stage",
+      "description": "The signature: a navy stage with the brand's ten turning hexagon layers (fill opacities at 0.25 of the brand values) behind a bezelled 540:960 screen.",
+      "html": "<svg width=\"0\" height=\"0\" style=\"position:absolute\" aria-hidden=\"true\"><symbol id=\"ds-hex\" viewBox=\"0 0 670 597\" overflow=\"visible\"><path vector-effect=\"non-scaling-stroke\" d=\"M662.248 270.486L522.726 27.9904C517.815 19.4986 510.76 12.4443 502.267 7.53246C493.774 2.62061 484.14 0.0232631 474.328 0L195.284 0C175.381 0 156.937 10.6125 146.986 27.9904L7.46373 270.486C-2.48791 287.83 -2.48791 309.122 7.46373 326.467L146.986 568.962C156.937 586.307 175.381 596.952 195.284 596.952L474.328 596.952C494.231 596.952 512.675 586.34 522.627 568.962L662.149 326.467C667.072 317.963 669.673 308.315 669.69 298.489C669.707 288.664 667.141 279.007 662.248 270.486Z\"/></symbol></svg><div class=\"ds-stage\"><div class=\"ds-stack\" aria-hidden=\"true\"><div class=\"ds-turn\" style=\"--n:9\"><svg viewBox=\"-760 -760 1520 1520\"><use href=\"#ds-hex\" width=\"670\" height=\"597\" transform=\"matrix(-0.4264,-0.9045,0.9045,-0.4264,-500.2,296.7)\" fill-opacity=\"0.0025\" stroke-opacity=\"0.05\"/></svg></div><div class=\"ds-turn\" style=\"--n:8\"><svg viewBox=\"-760 -760 1520 1520\"><use href=\"#ds-hex\" width=\"670\" height=\"597\" transform=\"matrix(-0.3837,-0.9235,0.9235,-0.3837,-513.5,273.0)\" fill-opacity=\"0.005\" stroke-opacity=\"0.1\"/></svg></div><div class=\"ds-turn\" style=\"--n:7\"><svg viewBox=\"-760 -760 1520 1520\"><use href=\"#ds-hex\" width=\"670\" height=\"597\" transform=\"matrix(-0.3401,-0.9404,0.9404,-0.3401,-525.7,248.7)\" fill-opacity=\"0.0075\" stroke-opacity=\"0.15\"/></svg></div><div class=\"ds-turn\" style=\"--n:6\"><svg viewBox=\"-760 -760 1520 1520\"><use href=\"#ds-hex\" width=\"670\" height=\"597\" transform=\"matrix(-0.2957,-0.9553,0.9553,-0.2957,-536.7,223.9)\" fill-opacity=\"0.0125\" stroke-opacity=\"0.2\"/></svg></div><div class=\"ds-turn\" style=\"--n:5\"><svg viewBox=\"-760 -760 1520 1520\"><use href=\"#ds-hex\" width=\"670\" height=\"597\" transform=\"matrix(-0.2507,-0.9681,0.9681,-0.2507,-546.6,198.5)\" fill-opacity=\"0.025\" stroke-opacity=\"0.2\"/></svg></div><div class=\"ds-turn\" style=\"--n:4\"><svg viewBox=\"-760 -760 1520 1520\"><use href=\"#ds-hex\" width=\"670\" height=\"597\" transform=\"matrix(-0.2052,-0.9787,0.9787,-0.2052,-555.2,172.7)\" fill-opacity=\"0.0375\" stroke-opacity=\"0.2\"/></svg></div><div class=\"ds-turn\" style=\"--n:3\"><svg viewBox=\"-760 -760 1520 1520\"><use href=\"#ds-hex\" width=\"670\" height=\"597\" transform=\"matrix(-0.1592,-0.9872,0.9872,-0.1592,-562.7,146.6)\" fill-opacity=\"0.05\" stroke-opacity=\"0.2\"/></svg></div><div class=\"ds-turn\" style=\"--n:2\"><svg viewBox=\"-760 -760 1520 1520\"><use href=\"#ds-hex\" width=\"670\" height=\"597\" transform=\"matrix(-0.1128,-0.9936,0.9936,-0.1128,-568.9,120.1)\" fill-opacity=\"0.075\" stroke-opacity=\"0.2\"/></svg></div><div class=\"ds-turn\" style=\"--n:1\"><svg viewBox=\"-760 -760 1520 1520\"><use href=\"#ds-hex\" width=\"670\" height=\"597\" transform=\"matrix(-0.0663,-0.9978,0.9978,-0.0663,-573.8,93.4)\" fill-opacity=\"0.1\" stroke-opacity=\"0.2\"/></svg></div><div class=\"ds-turn\" style=\"--n:0\"><svg viewBox=\"-760 -760 1520 1520\"><use href=\"#ds-hex\" width=\"670\" height=\"597\" transform=\"matrix(-0.0195,-0.9998,0.9998,-0.0195,-577.5,66.4)\" fill-opacity=\"0.125\" stroke-opacity=\"0.2\"/></svg></div></div><div class=\"ds-phone\"><div class=\"ds-screen\"></div></div></div>",
+      "css": ".ds-stage { position: relative; isolation: isolate; overflow: hidden; display: flex; justify-content: center; padding: 32px clamp(40px, 5vw, 88px); border-radius: 12px; background: var(--stage, #040724); } .ds-stack { position: absolute; inset: 0; z-index: -1; pointer-events: none; } .ds-turn { position: absolute; left: 50%; top: 50%; width: 260%; aspect-ratio: 1; margin: -130% 0 0 -130%; transform: rotate(-160deg); animation: ds-turn 192s linear calc(var(--n) * 0.4s) infinite; } .ds-stack svg { display: block; width: 100%; height: 100%; overflow: visible; fill: #ffffff; stroke: #ffffff; } @keyframes ds-turn { from { transform: rotate(-160deg); } to { transform: rotate(200deg); } } @media (prefers-reduced-motion: reduce) { .ds-turn { animation: none; } } .ds-phone { padding: 10px; border-radius: 42px; background: var(--navy-90, #1d203a); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 28px 64px -12px rgba(0, 0, 0, 0.6); } .ds-screen { width: 180px; aspect-ratio: 540 / 960; background: #000000; border-radius: 32px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Navy Stage",
+    "overview": "One phone stands on a navy stage and starts booting the moment the page opens. Beside it, a white column holds the name, one headline, a paragraph of facts, a few gestures, the install button and four machine settings, in that order. The page plays the category standard straight: a device frame on a stage with a quiet column next to it, built to the craft level of hosted-device services such as Appetize.io and BrowserStack App Live. Deep Navy and white do almost all the work, and gold appears in the logo and once more as a highlight.\n\nThe column is sparse and flat. It has no cards and no shadows, and a single hairline separates the settings from what comes before. All the depth and all the ambient motion sit on the stage: the brand's stack of rounded hexagons turns slowly behind the phone while Android boots and stops when Android is ready or fails, so afterwards the only thing moving is Android itself. Installed to a home screen, the page drops the stage, the column and the stack, and the Android display fills a pure black screen.\n\nThe direction rejects two looks by name: the dark emulator console (monospace everywhere, a terminal on black) and this project's old teal-on-black page.",
+    "keyCharacteristics": [
+      "White page, navy ink and a navy stage; the dark scheme flips to a navy page with white ink and white solid controls. The scheme follows the system until the visitor picks Light or Dark in the theme switch.",
+      "Gold #FFB700 only in the logo.",
+      "Manrope 400 and 500 for words; JetBrains Mono for anything the machine says or counts.",
+      "Every control is a pill.",
+      "Hexagon geometry is the one ornament: the turning stack behind the phone.",
+      "Motion is the stack's 192-second turn and the boot handoff. The 0.2 s colour changes on controls are state feedback, outside that grammar."
+    ],
+    "rules": [
+      {
+        "name": "The One Gold Rule",
+        "body": "Gold appears in the logo and in at most one highlight per layout; this page uses it only in the logo. It is never text, never a fill behind text on white, and never a state colour. Gold Cream as the selection tint is the only other gold, and it shows only when the visitor selects text.",
+        "section": "colors"
+      },
+      {
+        "name": "The Navy Ink Rule",
+        "body": "Text is Deep Navy on white and white on navy. Secondary text and lines come from the navy ramp (Slate Ink and Hairline in light, Fog and Night Slate in dark), never from a neutral grey.",
+        "section": "colors"
+      },
+      {
+        "name": "The Flip Rule",
+        "body": "In the dark scheme the page and ink swap, solid controls turn white with navy text, and the stage stays navy and gains a 1px Bezel Navy edge so it still reads against the navy page. The browser theme colour follows the scheme in use: #FFFFFF in light, #040724 in dark, #000000 in the home-screen app.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Weights Rule",
+        "body": "Use 400 and 500 only, in both families. Headings are 500; nothing on the page is bold.",
+        "section": "typography"
+      },
+      {
+        "name": "The Machine Voice Rule",
+        "body": "JetBrains Mono carries anything the machine says or counts: setting names and values, file extensions and the ABI, the elapsed timer, keycaps and the boot log. Sentences and headings stay in Manrope, and uppercase appears only in mono labels.",
+        "section": "typography"
+      },
+      {
+        "name": "The Phone Leads Rule",
+        "body": "The screen takes the largest 540:960 rectangle the viewport allows; the column keeps a fixed width and never squeezes the screen smaller.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat Column Rule",
+        "body": "The column has no shadows, no cards and no filled panels. A 1px hairline above the settings is its only divider. Depth lives on the stage.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Pill Rule",
+        "body": "Anything a visitor presses is a pill.",
+        "section": "shapes"
+      },
+      {
+        "name": "The Hexagon Rule",
+        "body": "The hexagon is the only ornament, and it appears in one place: the stack behind the phone on a hero stage. It never goes inside the Android screen, the column, the headline or a control.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do keep Deep Navy (#040724) and white as the two working colours, and take every text grey and line from the navy ramp.",
+      "Do spend gold on the logo and at most one highlight per layout; this page uses none beyond the logo.",
+      "Do make every control a pill (999px): solid navy in light, solid white in dark, with a 1px line-colour outline around segment groups.",
+      "Do set sentences and headings in Manrope 400/500, and machine facts in JetBrains Mono, with labels uppercase at +0.04em.",
+      "Do use Phosphor Regular icons inlined and filled with currentColor: 24px beside text, 16px inside pills.",
+      "Do pause the hexagon stack when Android is ready or fails (html.settled), hide it at 520px and below, and leave it still under prefers-reduced-motion.",
+      "Do dissolve the boot cover over 0.6 s with opacity and a 10px blur, then move focus to the screen."
+    ],
+    "donts": [
+      "Don't set gold text on white (1.75:1), or use gold for hover, state or a second highlight.",
+      "Don't add red, amber or green state colours, or borrow the red end of the gold ramp (#E93700 and darker) for errors; the brand file lists system colours as TBD. Say what went wrong in words on the navy cover.",
+      "Don't put cards, filled panels or shadows in the column.",
+      "Don't use the hexagon stack anywhere except behind the phone on a hero stage (the page's stage and the social image), and never inside the Android screen, the column or a control.",
+      "Don't raise the stack's fill opacities back to the brand file's full values on this stage; at 0.25 of them the overlap stays a grey tint and the phone stays the brightest thing on it.",
+      "Don't add a third weight, a third typeface, or uppercase Manrope.",
+      "Don't add entrance, scroll or hover-lift animation. Motion is the stack's turn and the boot handoff; the 0.2 s colour changes and 1px press on controls are state feedback and sit outside that grammar.",
+      "Don't style the page as an emulator console or bring back the old teal-on-black look; the boot log stays folded under its disclosure.",
+      "Don't give the home-screen app any chrome: pure black, no column, no stack, no rounded corners."
+    ]
+  }
+}

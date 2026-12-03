@@ -1,0 +1,36 @@
+{
+  "name": "undroid",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Android 16 with microG in the browser, on a Linux kernel compiled to WebAssembly",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "fetch-alpine": "node scripts/fetch-alpine.mjs",
+    "build": "node scripts/build-site.mjs",
+    "preview": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "lint": "eslint . && node scripts/lint-sh.mjs",
+    "typecheck": "wrangler types .build/worker-configuration.d.ts > /dev/null && tsc -p tsconfig.json && tsc -p test/e2e/tsconfig.json && tsc -p web/tsconfig.json && tsc -p web/tsconfig.sw.json && tsc -p cloudflare/tsconfig.json",
+    "test": "node --experimental-vm-modules --disable-warning=ExperimentalWarning --test \"test/unit/*.test.mjs\"",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "unkernel": "0.3.0-261202-b033dc7",
+    "wland": "0.1.0-261125-0023837"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^24.19.4",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.170.0",
+    "ws": "^8.23.1"
+  }
+}

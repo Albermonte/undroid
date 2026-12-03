@@ -1,0 +1,27 @@
+From b8f9184c3d4efd737c7d8566615a1622e961afbb Mon Sep 17 00:00:00 2001
+From: Undroid <undroid@localhost>
+Date: Wed, 2 Dec 2026 19:06:47 +0000
+Subject: [PATCH 11/16] wasm: kw_android.config: drop BPF_CGDEV_ONLY for full
+ eBPF
+
+kw_smp.config sets BPF_CGDEV_ONLY=y, but it depends on !BPF_SYSCALL and
+kw_android.config sets BPF_SYSCALL=y, so Kconfig drops it and
+build.sh android-smp fails check_config. Full eBPF with CGROUP_BPF covers
+the cgroup device filters BPF_CGDEV_ONLY exists for.
+---
+ arch/wasm/configs/kw_android.config | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/arch/wasm/configs/kw_android.config b/arch/wasm/configs/kw_android.config
+index fe135f047..bec1461bb 100644
+--- a/arch/wasm/configs/kw_android.config
++++ b/arch/wasm/configs/kw_android.config
+@@ -106,3 +106,5 @@ CONFIG_NET_ACT_BPF=y
+ # (android-init.sh); neither is this kernel's own
+ CONFIG_UTS_NS_OSRELEASE=y
+ CONFIG_PROC_CONFIG_GZ_WRITABLE=y
++
++# CONFIG_BPF_CGDEV_ONLY is not set
+-- 
+2.43.0
+

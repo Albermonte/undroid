@@ -1,0 +1,13 @@
+# Undroid
+
+> Android 16 with microG running in a browser tab on a Linux kernel compiled to WebAssembly.
+
+Undroid is a static web app. It does not stream a cloud emulator: the guest kernel, the Android images and the GPU (WebGL 2 / virgl) run on the visitor's computer. Apps and `/data` are saved in this browser.
+
+- [Home]({{ORIGIN}}/): boot Android in the browser; drop an arm64 app (.apk, .apkm, .xapk or .apks) on the screen to install it.
+- [Unkernel](https://unkernel.dev/) by [@_pi0_](https://x.com/_pi0_): the Linux-to-WebAssembly kernel and SDK this page uses.
+- [redroid](https://github.com/remote-android/redroid-doc): the Android 16 system and vendor images.
+- [microG](https://microg.org/): stands in for Google Play services.
+- [Undroid](https://github.com/PycKamil/undroid) by [@KamilPyc](https://x.com/KamilPyc): the Android 13 project this one is based on.
+
+Needs JavaScript, WebAssembly and WebGL 2; tested in Chrome. 32-bit ARM APKs do not run. There is no Google Play Store. Android is a trademark of Google LLC.
