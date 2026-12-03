@@ -754,14 +754,15 @@ async function main() {
 		if (r.exitCode !== 0) log(`copy ${name}: exit ${r.exitCode} ${r.stderr}`);
 	}
 	wireOnDemandWebView(exec, androidReady, installApks);
-	// installapk=URL@S (tests): install the APK at URL S seconds after boot,
-	// as a dropped file would be
+	// installapk=URL@S (tests): install the APK at URL, on this server,
+	// S seconds after boot, as a dropped file would be
 	// (several: URL@S;URL@S)
 	for (const t of localTestParam("installapk").split(";").filter(Boolean)) {
 		const ia = /^(.+)@(\d+)$/.exec(t);
-		if (ia) setTimeout(async () => {
-			const res = await fetch(ia[1]);
-			const name = decodeURIComponent(new URL(ia[1], location.href).pathname.split("/").pop());
+		const url = ia && URL.parse(ia[1], location.href);
+		if (url?.origin === location.origin) setTimeout(async () => {
+			const res = await fetch(url);
+			const name = decodeURIComponent(url.pathname.split("/").pop());
 			installApks([new File([await res.blob()], name)]);
 		}, Number(ia[2]) * 1000);
 	}

@@ -61,9 +61,13 @@ fi
 $CH /system/bin/setprop sys.powerctl shutdown
 i=0
 while [ $i -lt 180 ] && kill -0 $IPID 2>/dev/null; do sleep 2; i=$((i + 2)); done
-kill -0 $IPID 2>/dev/null && echo "preboot: init still running after ${i}s" || echo "preboot: Android shut down after ${i}s"
 kill $REPORT 2>/dev/null
-microg_defaults
+if kill -0 $IPID 2>/dev/null; then
+	echo "preboot: init still running after ${i}s; microG defaults not set"
+else
+	echo "preboot: Android shut down after ${i}s"
+	microg_defaults
+fi
 sync
 umount /android/data 2>/dev/null && echo "preboot: /data unmounted" || echo "preboot: /data still mounted: $(grep ' /android/data ' /proc/mounts)"
 df -h /dev/wdd 2>/dev/null | tail -1

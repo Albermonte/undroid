@@ -351,8 +351,9 @@ copied into Android's /data/local/tmp in 8 MB pieces and installed with
 `cmd package install -r -g` (`android-install.sh`); the result shows on the
 screen. Only APKs with arm64-v8a native code (or none) install: kwemu runs
 64-bit ARM only. The app passes file drops to the page
-(`disable_drag_drop_handler`). Test hook, on localhost only:
-`installapk=URL@S` (F-Droid, 12 MB: copied and installed in about 1.3 s).
+(`disable_drag_drop_handler`). Test hook, on localhost only, for APKs the
+dev server itself serves: `installapk=URL@S` (F-Droid, 12 MB: copied and
+installed in about 1.3 s).
 
 ## /data in OPFS (2026-12-01)
 
@@ -648,8 +649,10 @@ microG Settings.
 - GsfProxy 0.1.0 (`com.google.android.gsf`, microG's last release, from
   2016) is a product app in `/product/app/GsfProxy`. fetch.sh pins it, and
   build.sh checks that microG's certificate signs it. Its one service hands
-  old C2DM apps' registrations to GmsCore. It targets SDK 23, the oldest
-  that Android 16 installs.
+  old C2DM apps' registrations to GmsCore. It targets SDK 23. Android 16
+  does not install an app that targets less than 24, but it scans the apps
+  on the product partition at boot instead of installing them, and
+  Self-Check finds GsfProxy.
 - default-permissions-microg.xml grants GmsCore GET_ACCOUNTS,
   READ_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE and RECEIVE_SMS, and
   Companion ACCESS_COARSE_LOCATION. Android applies these on a first boot
