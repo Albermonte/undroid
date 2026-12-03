@@ -45,7 +45,7 @@ The whole phone runs on the visitor's own machine, inside the tab: no cloud VM, 
 
 - Name: Undroid 16 ("Undroid" in short). Icons: `web/icon.svg`, `web/favicon.svg`, `web/icon-192.png`, `web/icon-512.png`, `web/apple-touch-icon.png`.
 - Colours (pinned by the user, 2026-12-03): Deep Navy #040724 for text and dark surfaces, white, and gold #FFB700 for the logo and one highlight per layout, never for text on white. The other navy steps are tints of Deep Navy.
-- Credits that stay on the page: unkernel by @_pi0_ (unkernel.dev), Undroid by @KamilPyc (this project began as a copy of it), redroid, microG.
+- Credits that stay on the page: the author, @Albermonte1 (x.com/Albermonte1), and the source repo (github.com/Albermonte/undroid); unkernel by @_pi0_ (unkernel.dev), Undroid by @KamilPyc (this project began as a copy of it), redroid, microG.
 - Legal notice that stays: "Android is a trademark of Google LLC. redroid and microG are independent open-source projects; Undroid is not affiliated with Google, redroid or microG."
 
 ## Evidence on Hand
