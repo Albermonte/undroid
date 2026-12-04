@@ -10,6 +10,7 @@ import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFi
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { siteInputs } from "./images.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = resolve(process.argv[2] || join(root, ".build/site"));
@@ -77,7 +78,7 @@ const js = readFileSync(join(page, "android.js"), "utf8");
 for (const f of ["kernel.wasm", "base.cpio"]) copy(join(web, f), f);
 // Pages files are at most 25 MiB, so the /data template ships as parts
 // (TEMPLATE.0, TEMPLATE.1, ...) with TEMPLATE.json, and the page joins them
-const template = /template: "\.\/([^"]+)"/.exec(js)[1];
+const { template } = siteInputs(js);
 const TEMPLATE_PART = 16 * 1024 * 1024;
 const templateBytes = readFileSync(join(web, template));
 const templateParts = Math.ceil(templateBytes.length / TEMPLATE_PART);

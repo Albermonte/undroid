@@ -29,7 +29,7 @@ Booting Android also needs the kernel and the system images. Those are built, an
 | `data-redroid16-preboot-3.kwsparse.gz` | `run/` |
 | `alpine.erofs` | `distros/` |
 
-[docker/README.md](docker/README.md) explains how to build the kernel and the images. Android 16's are in its section "Android 16: redroid and microG". The kernel patches are `patches/kernel/` and `patches/unkernel/`. When the images exist, copy them into `run/` and start the server again.
+[docker/README.md](docker/README.md) explains how to build the kernel and the images. Android 16's are in its section "Android 16: redroid and microG". The kernel patches are `patches/kernel/` and `patches/unkernel/`. When the images exist, copy them into `run/` and start the server again. Or run `npm run fetch-images` to download the published versions that `images.json` pins.
 
 `/data` stays in the browser (OPFS, or IndexedDB in a private window), so the phone you set up is the one that comes back. A new /data template keeps it too, when `DATA.earlier` in `web/android.js` names the old one. Android's internet goes through the dev server's Wisp relay at `/wisp/`, which, like the hosted Worker's, refuses private and loopback addresses and mail ports.
 
@@ -57,6 +57,8 @@ The system image is redroid 16 with microG GmsCore and Companion as privileged a
 ## Deploy
 
 `npm run build` writes the static site to `.build/site`. The disk images become 1 MiB pieces that the page's service worker reads, and the `/data` template becomes 16 MiB parts that the page joins, since Cloudflare serves files of at most 25 MiB. `npm run deploy` publishes the site with the Worker in `cloudflare/worker.js`, which also relays the guest's network.
+
+Pushes to `main` deploy through Workers Builds, Cloudflare's Git integration for the Worker `undroid`. Its build command is `npm run build:ci` and its deploy command is `npx wrangler deploy`. The files in `run/` are not in git, so `images.json` pins each one by SHA-256, and the build downloads them from a GitHub release. After you rebuild the kernel or the images, run `npm run publish-images`: it uploads `run/`'s files as a new release and rewrites `images.json`. Commit that file, and the next push deploys the new images.
 
 The site is undroid.run. Before the first deploy, set the Worker secret `WISP_SECRET` to a random value: `openssl rand -base64 32 | npx wrangler secret put WISP_SECRET`. Without it the relay answers 503.
 
