@@ -5,7 +5,8 @@
 // blocks that are not all zeros are kept; the page's disk is made this
 // size and filled from it on a visitor's first boot.
 //   node scripts/make-data-template.mjs data.img data.kwsparse.gz
-import { openSync, readSync, fstatSync, writeFileSync, closeSync } from "node:fs";
+import { openSync, readSync, fstatSync, writeFileSync, closeSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { gzipSync, constants } from "node:zlib";
 import { encodeKwsparse, readKwsparse } from "unkernel";
 
@@ -29,6 +30,7 @@ for (let off = 0; off < size; off += buf.length) {
 closeSync(fd);
 const raw = encodeKwsparse({ size, blockSize: BS, blocks });
 const gz = gzipSync(raw, { level: constants.Z_BEST_COMPRESSION });
+mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, gz);
 // Check: it decodes to the same blocks
 const back = await readKwsparse(gz);
