@@ -24,6 +24,7 @@ const distros = join(repo, "distros");
 const sdk = join(repo, "node_modules/unkernel/dist");
 const wland = join(repo, "node_modules/wland/dist");
 const port = Number(process.argv[2] || process.env.UNDROID_PORT || 8788);
+const testHooks = process.env.UNDROID_TEST_HOOKS === "1";
 
 const types = {
 	".html": "text/html; charset=utf-8",
@@ -168,6 +169,11 @@ const server = createServer((req, res) => {
 		res.end();
 		return;
 	}
+	if (url.pathname === "/test-hooks") {
+		res.writeHead(testHooks ? 204 : 404, isolation);
+		res.end();
+		return;
+	}
 	const file = locate(url.pathname);
 	if (!file || !existsSync(file)) {
 		res.writeHead(404, isolation);
@@ -198,6 +204,7 @@ server.listen(port, "127.0.0.1", () => {
 	} else {
 		console.log("Images are in place. Android's internet goes through this server (/wisp/).");
 	}
+	if (testHooks) console.log("Test hooks on: the page takes autotap= and installapk=.");
 	if (process.env.UNDROID_OPEN !== "0") {
 		const opener = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open";
 		spawn(opener, [url], { stdio: "ignore", detached: true }).unref();

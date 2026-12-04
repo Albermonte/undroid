@@ -346,9 +346,9 @@ copied into Android's /data/local/tmp in 8 MB pieces and installed with
 `cmd package install -r -g` (`android-install.sh`); the result shows on the
 screen. Only APKs with arm64-v8a native code (or none) install: kwemu runs
 64-bit ARM only. The app passes file drops to the page
-(`disable_drag_drop_handler`). Test hook, on localhost only, for APKs the
-dev server itself serves: `installapk=URL@S` (F-Droid, 12 MB: copied and
-installed in about 1.3 s).
+(`disable_drag_drop_handler`). Test hook, on a dev server started with
+`UNDROID_TEST_HOOKS=1`, for APKs that server serves: `installapk=URL@S`
+(F-Droid, 12 MB: copied and installed in about 1.3 s).
 
 ## /data in OPFS (2026-12-01)
 

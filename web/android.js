@@ -9,15 +9,23 @@
 //
 // Query: cpus= (2 or 4, default 4), mem= (MiB, 1024 or 2048, default 2048),
 // wait= (seconds android-init.sh waits, 1800), idle=1 (draw the page, do not
-// boot), net=0 (no relay; default on), wayland=0, data=idb and nettest=
-// (tests), and autotap= and installapk= (tests, on localhost only).
+// boot), net=0 (no relay; default on), screen= (360x640, 360x800 or 411x914
+// in dp, default 360x640, or any portrait WxH@DPI in pixels), px=exact (a
+// preset's real pixels and density; default scaled, 540 px wide),
+// wayland=0, data=idb and nettest= (tests), and autotap= and installapk=
+// (tests, on a local dev server started with UNDROID_TEST_HOOKS=1).
 import { createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse } from "./sdk/web.mjs";
 import { screenChoice, screenQuery, describeScreenProbe, SCREEN_DEFAULT, PX_DEFAULT } from "./screen.js";
 
 const q = new URLSearchParams(location.search);
 const screenSize = screenChoice(q);
 const servedLocally = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
-const localTestParam = (name) => (servedLocally && q.get(name)) || "";
+async function testHookParam(name) {
+	const value = servedLocally ? q.get(name) : null;
+	if (!value) return "";
+	const on = await fetch("./test-hooks", { method: "HEAD" }).then((r) => r.status === 204, () => false);
+	return on ? value : "";
+}
 const t0 = performance.now();
 const secs = () => ((performance.now() - t0) / 1000).toFixed(1);
 
@@ -328,9 +336,9 @@ function wireOnDemandWebView(exec, ready, apk) {
 	});
 }
 
-/** autotap=X,Y@S[;X,Y@S...]: taps at pixels of the 540x960 screen S seconds after boot (tests). */
-function autotaps(vm) {
-	for (const t of localTestParam("autotap").split(";").filter(Boolean)) {
+/** autotap=X,Y@S[;X,Y@S...]: taps at pixels of the chosen screen S seconds after boot (tests). */
+async function autotaps(vm) {
+	for (const t of (await testHookParam("autotap")).split(";").filter(Boolean)) {
 		const m = /^(\d+),(\d+)@(\d+)$/.exec(t);
 		if (!m) continue;
 		const [x, y, s] = m.slice(1).map(Number);
@@ -771,7 +779,7 @@ async function main() {
 	const st = paint(vm, canvas, () => wl.active);
 	if (useWayland) wl = attachWayland(vm, box, stage, canvas, (active) => { if (!active) st.kick(); });
 	wireInput(vm, box);
-	autotaps(vm);
+	void autotaps(vm);
 	// The app flushes the guest's disks on quit and when hidden (KW.sync()).
 	window.KW = { started: true, sync: (opts) => vm.sync(opts), stats: () => vm.stats(), wayland: () => ({ ...wl, activeWin: !!wl.activeWin }) };
 
@@ -801,7 +809,7 @@ async function main() {
 	// installapk=URL@S (tests): install the APK at URL, on this server,
 	// S seconds after boot, as a dropped file would be
 	// (several: URL@S;URL@S)
-	for (const t of localTestParam("installapk").split(";").filter(Boolean)) {
+	for (const t of (await testHookParam("installapk")).split(";").filter(Boolean)) {
 		const ia = /^(.+)@(\d+)$/.exec(t);
 		const url = ia && URL.parse(ia[1], location.href);
 		if (url?.origin === location.origin) setTimeout(async () => {

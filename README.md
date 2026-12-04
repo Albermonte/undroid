@@ -33,7 +33,7 @@ Booting Android also needs the kernel and the system images. Those are built, an
 
 `/data` stays in the browser (OPFS, or IndexedDB in a private window), so the phone you set up is the one that comes back. A new /data template keeps it too, when `DATA.earlier` in `web/android.js` names the old one. Android's internet goes through the dev server's Wisp relay at `/wisp/`, which, like the hosted Worker's, refuses private and loopback addresses and mail ports.
 
-`UNDROID_OPEN=0` serves without opening a browser. `UNDROID_PORT` changes the port.
+`UNDROID_OPEN=0` serves without opening a browser. `UNDROID_PORT` changes the port. `UNDROID_TEST_HOOKS=1` turns on the page's test parameters: `autotap=` (taps on the screen) and `installapk=` (an APK from this server). Leave it off otherwise, since any site can link to them.
 
 ### The page
 
