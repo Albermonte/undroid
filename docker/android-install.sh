@@ -78,6 +78,7 @@ case "$out" in *Success*)
 	if [ -n "$wv_now" ] && [ "$wv_now" != "$wv_before" ] && ! wv_system; then
 		if [ "$role" = webview ]; then
 			echo "$wv_now" > $WV_TRUSTED
+			$CH /system/bin/cmd package enable $WV > /dev/null 2>&1
 		else
 			msg="$WV is the WebView provider's name: only the page's own WebView may use it"
 			if ! $CH /system/bin/cmd package uninstall $WV 2>&1 | grep -q Success; then
