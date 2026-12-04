@@ -79,8 +79,15 @@ case "$out" in *Success*)
 		if [ "$role" = webview ]; then
 			echo "$wv_now" > $WV_TRUSTED
 		else
-			$CH /system/bin/cmd package uninstall $WV >/dev/null 2>&1
-			echo "Failure [$WV is the WebView provider's name: only the page's own WebView may use it]"
+			msg="$WV is the WebView provider's name: only the page's own WebView may use it"
+			if ! $CH /system/bin/cmd package uninstall $WV 2>&1 | grep -q Success; then
+				if $CH /system/bin/cmd package disable $WV 2>&1 | grep -q "new state: disabled"; then
+					msg="$msg; removing it failed, so it is disabled"
+				else
+					msg="$msg; removing and disabling it failed"
+				fi
+			fi
+			echo "Failure [$msg]"
 			exit 1
 		fi
 	fi
