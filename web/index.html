@@ -310,7 +310,7 @@
   .types span { display: block; }
 
   .machine { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
-  .rows { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; align-items: center; }
+  .rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 20px; align-items: center; }
   .k { font: 400 12px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); }
   .seg { display: inline-flex; justify-self: start; padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
   .seg button {
@@ -320,6 +320,13 @@
   .seg button:hover { background: var(--hover); color: var(--ink); }
   .seg button[aria-pressed="true"] { background: var(--solid); color: var(--solid-ink); cursor: default; }
   .seg[hidden] { display: none; }
+  .pick {
+    justify-self: start; max-width: 100%; height: 30px; padding: 0 10px;
+    font: 500 13px/1 var(--mono); color: var(--ink); background: var(--page);
+    border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
+  }
+  .pick:hover { background: var(--hover); }
+  .pick:focus-visible { outline-offset: 1px; }
   .seg button:focus-visible { outline-offset: 1px; border-radius: 999px; }
   .v { font: 500 13px/1.4 var(--mono); color: var(--ink); }
   .note { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
@@ -390,12 +397,7 @@
   html.phone #screen-box { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
   html.phone #screen { width: 100%; height: 100%; object-fit: fill; }
 </style>
-<script type="module" blocking="render">
-import { screenChoice } from "./screen.js";
-const { width, height } = screenChoice(new URLSearchParams(location.search));
-document.documentElement.style.setProperty("--screen-w", String(width));
-document.documentElement.style.setProperty("--screen-h", String(height));
-</script>
+<script type="module" blocking="render" src="./screen-page.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -499,11 +501,7 @@ document.documentElement.style.setProperty("--screen-h", String(height));
           <button type="button" data-net="0" title="No internet in Android">Off</button>
         </div>
         <span class="k" id="k-screen">Screen</span>
-        <div id="chip-screen" class="seg" role="group" aria-labelledby="k-screen">
-          <button type="button" data-screen="360x640" title="360×640 dp: 540×960 at 240 dpi, or 720×1280 at 320 dpi exact (default)">360×640</button>
-          <button type="button" data-screen="360x800" title="360×800 dp: 540×1200 at 240 dpi, or 720×1600 at 320 dpi exact">360×800</button>
-          <button type="button" data-screen="411x914" title="411×914 dp: 540×1200 at 210 dpi, or 1080×2400 at 420 dpi exact">411×914</button>
-        </div>
+        <select id="screen-pick" class="pick" aria-labelledby="k-screen"></select>
         <span class="k" id="k-px">Pixels</span>
         <div id="chip-px" class="seg" role="group" aria-labelledby="k-px">
           <button type="button" data-px="scaled" title="Same size in dp at about 540 pixels wide, faster (default)">Scaled</button>
@@ -526,6 +524,7 @@ document.documentElement.style.setProperty("--screen-h", String(height));
         <a href="https://microg.org" target="_blank" rel="noopener">microG</a>. Based on
         <a href="https://github.com/PycKamil/undroid" target="_blank" rel="noopener">Undroid</a> by <a href="https://x.com/KamilPyc" target="_blank" rel="noopener">@KamilPyc</a>.</p>
       <p>Android is a trademark of Google LLC. redroid and microG are independent open-source projects; Undroid is not affiliated with Google, redroid or microG.</p>
+      <p>Phone names are trademarks of their owners and only name screen sizes.</p>
     </footer>
 
     <details id="details">

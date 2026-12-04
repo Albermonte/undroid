@@ -9,13 +9,14 @@
 //
 // Query: cpus= (2 or 4, default 4), mem= (MiB, 1024 or 2048, default 2048),
 // wait= (seconds android-init.sh waits, 1800), idle=1 (draw the page, do not
-// boot), net=0 (no relay; default on), screen= (360x640, 360x800 or 411x914
-// in dp, default 360x640, or any portrait WxH@DPI in pixels), px=exact (a
-// preset's real pixels and density; default scaled, 540 px wide),
+// boot), net=0 (no relay; default on), screen= (a preset id from
+// SCREEN_PRESETS in screen.js, default 360x640, or any portrait WxH@DPI in
+// pixels), px=exact (a preset's real pixels and density; default scaled,
+// 540 px wide),
 // wayland=0, data=idb and nettest= (tests), and autotap= and installapk=
 // (tests, on a local dev server started with UNDROID_TEST_HOOKS=1).
 import { createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse } from "./sdk/web.mjs";
-import { screenChoice, screenQuery, describeScreenProbe, SCREEN_DEFAULT, PX_DEFAULT } from "./screen.js";
+import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
 
 const q = new URLSearchParams(location.search);
 const screenSize = screenChoice(q);
@@ -678,19 +679,11 @@ function wireChoiceChip(id, param, current, fallback) {
 		});
 	}
 }
-const canonical = new URL(location.href);
-for (const [param, value] of Object.entries(screenQuery(screenSize))) {
-	if (value === q.get(param)) continue;
-	if (value === null) canonical.searchParams.delete(param);
-	else canonical.searchParams.set(param, value);
-}
-if (canonical.href !== location.href) history.replaceState(history.state, "", canonical);
 const screenCanvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById("screen"));
 if (screenCanvas) [screenCanvas.width, screenCanvas.height] = [screenSize.width, screenSize.height];
 wireChoiceChip("chip-cpu", "cpus", guestCpus(), CPU_DEFAULT);
 wireChoiceChip("chip-mem", "mem", guestMem(), MEM_DEFAULT);
 wireChoiceChip("chip-net", "net", guestNet(), NET_DEFAULT);
-wireChoiceChip("chip-screen", "screen", screenSize.id, SCREEN_DEFAULT);
 wireChoiceChip("chip-px", "px", screenSize.exact ? "exact" : "scaled", PX_DEFAULT);
 if (screenSize.custom) {
 	document.getElementById("chip-px").hidden = true;

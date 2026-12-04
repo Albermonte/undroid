@@ -45,6 +45,7 @@ const pageText = [
 const pageBin = [
 	"android.js",
 	"screen.js",
+	"screen-page.js",
 	"sw.js",
 	"favicon.svg",
 	"og.png",

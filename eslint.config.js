@@ -6,7 +6,7 @@ export default [
 	js.configs.recommended,
 	{ rules: { "no-empty": ["error", { allowEmptyCatch: true }] } },
 	{
-		files: ["web/android.js"],
+		files: ["web/android.js", "web/screen-page.js"],
 		languageOptions: { globals: globals.browser },
 	},
 	{
