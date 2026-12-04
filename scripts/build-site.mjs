@@ -27,7 +27,7 @@ const copy = (src, dst, opts = {}) => {
 // The page. {{ORIGIN}} is rewritten so canonical / Open Graph / sitemap URLs
 // are absolute (social crawlers will not fetch og:image with a relative URL).
 const page = join(root, "web");
-const origin = (process.env.SITE_ORIGIN || "https://undroid.dev").replace(/\/$/, "");
+const origin = (process.env.SITE_ORIGIN || "https://undroid.run").replace(/\/$/, "");
 console.log(`origin ${origin}`);
 // Cloudflare Web Analytics beacon (public site token; Dashboard → Web Analytics
 // → Manage site for this hostname). Injected only into the hosted HTML, not

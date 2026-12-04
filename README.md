@@ -58,7 +58,7 @@ The system image is redroid 16 with microG GmsCore and Companion as privileged a
 
 `npm run build` writes the static site to `.build/site`. The disk images become 1 MiB pieces that the page's service worker reads, and the `/data` template becomes 16 MiB parts that the page joins, since Cloudflare serves files of at most 25 MiB. `npm run deploy` publishes the site with the Worker in `cloudflare/worker.js`, which also relays the guest's network.
 
-`wrangler.jsonc` still names undroid.dev, the original project's site. Before deploying, put your own domain in its routes, `CANONICAL_ORIGIN` and `ALLOWED_ORIGINS`, build with `SITE_ORIGIN` set to it, and set the Worker secret `WISP_SECRET`.
+The site is undroid.run. Before the first deploy, set the Worker secret `WISP_SECRET` to a random value: `openssl rand -base64 32 | npx wrangler secret put WISP_SECRET`. Without it the relay answers 503.
 
 ## Credits
 
