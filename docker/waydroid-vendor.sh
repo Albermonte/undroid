@@ -20,6 +20,7 @@
 # Then android-strip32.sh vendor.img to drop /lib (32-bit Mesa) and ELF32 HALs.
 set -euo pipefail
 src=$1 out=$2
+[ -n "${HWC:-}" ] && [ -f "$HWC" ] || { echo "HWC=hwcomposer.unkernel.so is required" >&2; exit 1; }
 tmp=$(mktemp -d)
 cp "$src" "$out"
 # Waydroid's image is full: room for the composer and edits
@@ -104,7 +105,6 @@ EOF
 replace /build.prop
 
 # The composer module
-[ -n "${HWC:-}" ] && [ -f "$HWC" ] || { echo "HWC=hwcomposer.unkernel.so is required" >&2; exit 1; }
 cp "$HWC" $tmp/new
 add /lib64/hw/hwcomposer.unkernel.so u:object_r:vendor_file:s0
 if [ -n "${WLANDR:-}" ] && [ -f "$WLANDR" ]; then
