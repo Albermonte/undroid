@@ -437,6 +437,11 @@ docker run --rm -v unkernel-work:/src -v "$PWD:/repo" -w /repo undroid-kernel-bu
 npm run dev
 ```
 
+Make the template only from a pre-boot whose last line is `preboot: OK`.
+When Android does not boot or shut down, /data stays mounted, or microG's
+settings or "appear on top" app-op are not written, android-preboot.sh
+ends with `preboot: FAILED:` and the reason, and exits 1.
+
 redroid16-images.sh refuses to overwrite an existing tree. A tree made
 before redroid-scanout needs, in /src/android/redroid16: `mkdir -m 0755
 sys-stage/ipc`, the zig cc line from redroid16-images.sh, system.img and

@@ -15,29 +15,37 @@ ipid() { ps -o pid,args | awk '$2 == "/system/bin/init" && $3 == "second_stage" 
 i=0
 while [ $i -lt 120 ] && [ -z "$(ipid)" ]; do sleep 2; i=$((i + 2)); done
 IPID=$(ipid)
-[ -n "$IPID" ] || { echo "preboot: Android's init did not start"; exit 1; }
+[ -n "$IPID" ] || { echo "preboot: FAILED: Android's init did not start"; exit 1; }
 CH="nsenter -t $IPID -m -p -u -r -w"
 prop() { $CH /system/bin/getprop "$1" 2>/dev/null; }
+failed=""
+fail() { echo "preboot: $1"; failed="$failed; $1"; }
 # Written after shutdown: a running GmsCore would write its cached prefs back,
 # and with check-in on during the pre-boot every visitor would share its IDs
 MICROG_ON="checkin_enable_service gcm_enable_mcs_service vending_licensing vending_split_install vending_asset_delivery"
 microg_defaults() {
 	f=/android/data/data/com.google.android.gms/shared_prefs/com.google.android.gms_preferences.xml
-	[ -f $f ] || { echo "preboot: no $f, microG defaults not set"; return; }
-	{
+	[ -f $f ] || { fail "no $f, microG defaults not set"; return; }
+	if ! (
 		sed -E -e "/name=\"(device_profile_serial|$(echo $MICROG_ON | tr ' ' '|'))\"/d" \
-			-e 's:<map */>:<map>:' -e '/<\/map>/d' $f
-		for k in $MICROG_ON; do echo "    <boolean name=\"$k\" value=\"true\" />"; done
+			-e 's:<map */>:<map>:' -e '/<\/map>/d' $f || exit 1
+		for k in $MICROG_ON; do echo "    <boolean name=\"$k\" value=\"true\" />" || exit 1; done
 		echo '</map>'
-	} > /tmp/microg-prefs.xml
-	cat /tmp/microg-prefs.xml > $f
+	) > /tmp/microg-prefs.xml; then
+		fail "making $f's new contents failed, microG defaults not set"
+		return
+	fi
+	if ! cat /tmp/microg-prefs.xml > $f || ! cmp -s /tmp/microg-prefs.xml $f; then
+		fail "writing $f failed, microG defaults not set"
+		return
+	fi
 	echo "preboot: microG prefs:"
 	cat $f
 }
 t=0
 while [ $t -lt $MAX ] && [ "$(prop sys.boot_completed)" != 1 ]; do sleep 10; t=$((t + 10)); done
 if [ "$(prop sys.boot_completed)" != 1 ]; then
-	echo "preboot: no boot_completed after ${MAX}s"
+	echo "preboot: FAILED: no boot_completed after ${MAX}s"
 	exit 1
 fi
 echo "preboot: boot_completed after ~${t}s; settling ${SETTLE}s (BOOT_COMPLETED receivers, the launcher)"
@@ -45,16 +53,25 @@ sleep $SETTLE
 echo "preboot: home activity: $($CH /system/bin/dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|topResumedActivity' | sed 's/^ *//')"
 # Leave out what belongs to this boot only
 $CH /system/bin/sh -c 'rm -rf /data/tombstones/* /data/system/dropbox/* /data/anr/* /data/.unkernel-boots' 2>/dev/null
+gms=""
 if $CH /system/bin/pm path com.google.android.gms > /dev/null 2>&1; then
+	gms=1
 	ops=/android/data/misc_de/0/apexdata/com.android.permission/access.abx
 	touch /tmp/appops-mark
-	$CH /system/bin/appops set com.google.android.gms SYSTEM_ALERT_WINDOW allow
-	# The permission module saves app-op modes to access.abx seconds later, and
-	# a sys.powerctl shutdown does not wait for it
-	i=0
-	while [ $i -lt 30 ] && ! [ $ops -nt /tmp/appops-mark ]; do sleep 1; i=$((i + 1)); done
-	[ $ops -nt /tmp/appops-mark ] && echo "preboot: microG SYSTEM_ALERT_WINDOW saved after ${i}s" ||
-		echo "preboot: microG SYSTEM_ALERT_WINDOW not saved after ${i}s"
+	if ! $CH /system/bin/appops set com.google.android.gms SYSTEM_ALERT_WINDOW allow ||
+		! $CH /system/bin/appops get com.google.android.gms SYSTEM_ALERT_WINDOW | grep -q "SYSTEM_ALERT_WINDOW: allow"; then
+		fail "microG SYSTEM_ALERT_WINDOW not set"
+	else
+		# The permission module saves app-op modes to access.abx seconds later, and
+		# a sys.powerctl shutdown does not wait for it
+		i=0
+		while [ $i -lt 30 ] && ! [ $ops -nt /tmp/appops-mark ]; do sleep 1; i=$((i + 1)); done
+		if [ $ops -nt /tmp/appops-mark ]; then
+			echo "preboot: microG SYSTEM_ALERT_WINDOW saved after ${i}s"
+		else
+			fail "microG SYSTEM_ALERT_WINDOW not saved after ${i}s"
+		fi
+	fi
 fi
 # A clean shutdown: init stops the services, syncs and unmounts what it
 # mounted, then reboot() ends its PID namespace
@@ -63,11 +80,20 @@ i=0
 while [ $i -lt 180 ] && kill -0 $IPID 2>/dev/null; do sleep 2; i=$((i + 2)); done
 kill $REPORT 2>/dev/null
 if kill -0 $IPID 2>/dev/null; then
-	echo "preboot: init still running after ${i}s; microG defaults not set"
+	fail "init still running after ${i}s; microG defaults not set"
 else
 	echo "preboot: Android shut down after ${i}s"
-	microg_defaults
+	[ -z "$gms" ] || microg_defaults
 fi
 sync
-umount /android/data 2>/dev/null && echo "preboot: /data unmounted" || echo "preboot: /data still mounted: $(grep ' /android/data ' /proc/mounts)"
+if umount /android/data 2>/dev/null; then
+	echo "preboot: /data unmounted"
+else
+	fail "/data still mounted: $(grep ' /android/data ' /proc/mounts)"
+fi
 df -h /dev/wdd 2>/dev/null | tail -1
+if [ -n "$failed" ]; then
+	echo "preboot: FAILED:${failed#;}"
+	exit 1
+fi
+echo "preboot: OK"
