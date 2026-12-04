@@ -364,8 +364,11 @@ download. data.img is no longer served.
 node scripts/make-data-template.mjs data-preboot.img run/data-preboot-10.kwsparse.gz
 ```
 
-A new template needs a new `DATA.version` (and file name) in android.js:
-a saved disk is only ever the one its version names. One tab at a time
+A new template needs a new `DATA.version` (and file name) in android.js.
+A visitor whose saved disk has a version in `DATA.earlier` keeps that disk
+as /data, and Android updates it on boot as after a system update, without
+what the new template adds. Other visitors start from the new template.
+One tab at a time
 owns /data (a Web Lock); a second tab says so instead of booting. Test
 option: `data=idb` forces IndexedDB.
 
@@ -678,7 +681,9 @@ microG Settings.
 - The same edit removes `device_profile_serial`. `preboot-2` carried one
   (`008741A7D7D1E7E3`), so every visitor who turned on registration would
   have checked in with the same serial. GmsCore makes a new one when it is
-  missing.
+  missing. For the same reason `preboot-2` is not in `DATA.earlier`: a
+  visitor's `preboot-2` disk is not kept, and the phone starts over from
+  `preboot-3`.
 
 The /data template is now `preboot-3`, 34.4 MiB gzipped (28.1 MiB before;
 Aurora is pre-booted in it too). In Node with the network, on copies of it,

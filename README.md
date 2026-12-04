@@ -31,7 +31,7 @@ Booting Android also needs the kernel and the system images. Those are built, an
 
 [docker/README.md](docker/README.md) explains how to build the kernel and the images. Android 16's are in its section "Android 16: redroid and microG". The kernel patches are `patches/kernel/` and `patches/unkernel/`. When the images exist, copy them into `run/` and start the server again.
 
-`/data` stays in the browser (OPFS, or IndexedDB in a private window), so the phone you set up is the one that comes back. Android's internet goes through the dev server's Wisp relay at `/wisp/`, which, like the hosted Worker's, refuses private and loopback addresses and mail ports.
+`/data` stays in the browser (OPFS, or IndexedDB in a private window), so the phone you set up is the one that comes back. A new /data template keeps it too, when `DATA.earlier` in `web/android.js` names the old one. Android's internet goes through the dev server's Wisp relay at `/wisp/`, which, like the hosted Worker's, refuses private and loopback addresses and mail ports.
 
 `UNDROID_OPEN=0` serves without opening a browser. `UNDROID_PORT` changes the port.
 

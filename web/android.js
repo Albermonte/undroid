@@ -506,10 +506,11 @@ function attachWayland(vm, box, stage, kmsCanvas, onActive) {
  * where it is allowed, else IndexedDB (a private window). A visitor's first
  * boot fills it from the template, the pre-booted /data (android-preboot.sh,
  * scripts/make-data-template.mjs); later boots use what is saved and skip
- * the template's download. A new template needs a new `version`: a saved
- * disk is only ever the one its version names.
+ * the template's download. A new template needs a new `version`. A saved
+ * disk of an `earlier` version stays the visitor's /data: Android updates it
+ * on boot, as after a system update, but it misses what the new template adds.
  */
-const DATA = { name: "redroid16-data", version: "preboot-3", template: "./data-redroid16-preboot-3.kwsparse.gz", size: 4 * 1024 ** 3 };
+const DATA = { name: "redroid16-data", version: "preboot-3", earlier: /** @type {string[]} */ ([]), template: "./data-redroid16-preboot-3.kwsparse.gz", size: 4 * 1024 ** 3 };
 async function fetchBytes(url) {
 	const res = await fetch(url);
 	if (!res.ok) throw new Error(`/data template: ${url}: HTTP ${res.status}`);
@@ -535,13 +536,24 @@ async function fetchTemplate(hosted) {
 async function dataDisk(hosted) {
 	// data=idb (tests): IndexedDB even where OPFS works
 	const backend = q.get("data") !== "idb" && (await opfsAvailable().catch(() => false)) ? "opfs" : "idb";
-	const where = /** @type {const} */ ({ name: DATA.name, version: DATA.version, backend });
-	const info = await dataDiskInfo(where).catch(() => null);
+	/** @param {string} version */
+	const at = (version) => /** @type {const} */ ({ name: DATA.name, version, backend });
+	let where = at(DATA.version);
+	let info = null;
+	for (const version of [DATA.version, ...DATA.earlier]) {
+		const saved = await dataDiskInfo(at(version));
+		if (saved.inUse) throw new Error("/data is open in another tab or window of this site. Close it, then reload this page.");
+		if (saved.complete) {
+			[where, info] = [at(version), saved];
+			break;
+		}
+	}
 	let template;
 	if (info?.complete) {
 		// saved and usable: the template is not read (an empty one of its size)
 		template = encodeKwsparse({ size: DATA.size, blocks: [] });
-		log(`/data: the saved disk (${backend}${info.bytes ? `, ${(info.bytes / 1048576).toFixed(0)} MiB` : ""})`);
+		const from = where.version === DATA.version ? "" : `, made from ${where.version}`;
+		log(`/data: the saved disk (${backend}${from}${info.bytes ? `, ${(info.bytes / 1048576).toFixed(0)} MiB` : ""})`);
 	} else {
 		template = await fetchTemplate(hosted);
 		log(`/data: a new disk in ${backend}, from the pre-booted template (${(template.length / 1048576).toFixed(1)} MiB)`);
@@ -603,15 +615,28 @@ async function imageUrls() {
 	return { system: "./img/system.img", vendor: "./img/vendor.img", distro: "./img/alpine.img", hosted: true };
 }
 
-/** One tab at a time owns /data (the SDK leaves the lock to the page): true if this one does. */
-function lockData() {
-	if (!navigator.locks) return Promise.resolve(true);
-	return new Promise((resolve) => {
-		navigator.locks.request(`kwdisk:${DATA.name}-${DATA.version}`, { ifAvailable: true }, (lock) => {
-			resolve(!!lock);
-			return lock ? new Promise(() => {}) : undefined; // held while the page lives
+/**
+ * One tab at a time owns /data (the SDK leaves the lock to the page), with a
+ * lock for each version it may open, since a tab of an older page locks only
+ * its own: true if this one holds them all.
+ */
+async function lockData() {
+	if (!navigator.locks) return true;
+	/** @type {(() => void)[]} */
+	const releases = [];
+	for (const version of [DATA.version, ...DATA.earlier]) {
+		const held = await new Promise((resolve) => {
+			navigator.locks.request(`kwdisk:${DATA.name}-${version}`, { ifAvailable: true }, (lock) => {
+				resolve(!!lock);
+				return lock ? new Promise((release) => releases.push(() => release(undefined))) : undefined;
+			});
 		});
-	});
+		if (!held) {
+			for (const release of releases) release();
+			return false;
+		}
+	}
+	return true;
 }
 
 /** Query chips: the selected half reloads with that param (omitted when it is the default). */
