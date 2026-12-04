@@ -47,7 +47,7 @@ export async function fetchImages({ manifest, dir, log = console.log }) {
 		const dest = join(dir, name);
 		if (existsSync(dest)) {
 			if (await matchesPin(dest, pin)) return log(`${name}: already pinned version`);
-			throw new Error(`${dest} differs from images.json; move it away, or publish it with npm run publish-images`);
+			throw new Error(`${dest} differs from images.json; move it away, or publish it with pnpm run publish-images`);
 		}
 		const url = `${manifest.release}/${name}.zst`;
 		const res = await fetch(url);
@@ -100,7 +100,7 @@ async function publish() {
 			assets.push(asset);
 		}
 		gh(["release", "create", tag, "--repo", repo, "--latest=false", "--title", tag,
-			"--notes", "Built files from run/ that the site build needs, pinned by images.json. `npm run fetch-images` downloads them.",
+			"--notes", "Built files from run/ that the site build needs, pinned by images.json. `pnpm run fetch-images` downloads them.",
 			...assets]);
 		rmSync(staging, { recursive: true, force: true });
 		console.log(`released ${tag}`);

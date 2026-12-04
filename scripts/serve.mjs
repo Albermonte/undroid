@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Undroid in the browser. Node serves the page; the kernel runs in the tab.
 //
-//   npm run dev
+//   pnpm run dev
 //   node scripts/serve.mjs [port, default 8788]
 //
 // The page is web/. Built images are read from run/ when they are there
@@ -200,7 +200,7 @@ server.listen(port, "127.0.0.1", () => {
 	if (gone.length) {
 		console.log("The page will load. Boot needs files that are built, not committed:");
 		for (const f of gone) console.log(`  missing ${f}`);
-		console.log("Alpine: npm run fetch-alpine. The Android images and kernel: docker/README.md, then put them in run/.");
+		console.log("Alpine: pnpm run fetch-alpine. The Android images and kernel: docker/README.md, then put them in run/.");
 	} else {
 		console.log("Images are in place. Android's internet goes through this server (/wisp/).");
 	}

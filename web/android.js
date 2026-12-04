@@ -576,14 +576,14 @@ async function dataDisk(hosted) {
  * The disk images: on the hosted site they are stored as pieces with a
  * manifest (scripts/build-site.mjs) and read through the service worker
  * (sw.js), which also keeps what was read for the next visit; where the
- * images are whole files (a local `npm run dev`) they are read directly.
+ * images are whole files (a local `pnpm run dev`) they are read directly.
  */
 /** Alpine, the userland that starts Android's init. The site serves it as pieces. */
 const DISTRO = "/distros/alpine.erofs";
 
 /**
  * A local server reads whole files from run/ and distros/. The hosted site
- * stores the disks as pieces instead, so this list is only for `npm run dev`.
+ * stores the disks as pieces instead, so this list is only for `pnpm run dev`.
  * Returns the paths that are not there, as the README names them.
  */
 async function missingLocalFiles() {
@@ -716,7 +716,7 @@ async function main() {
 		if (missing.length) {
 			log(`missing ${missing.join(", ")}`);
 			ui.error("Images are not built",
-				`These files are not in this checkout: ${missing.join(", ")}. Alpine is npm run fetch-alpine. The kernel and the Android images are built, as docker/README.md describes, and copied into run/. Then reload.`);
+				`These files are not in this checkout: ${missing.join(", ")}. Alpine is pnpm run fetch-alpine. The kernel and the Android images are built, as docker/README.md describes, and copied into run/. Then reload.`);
 			return;
 		}
 	}

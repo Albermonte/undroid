@@ -2,7 +2,7 @@
 // Download the Alpine image this page boots and put it in distros/.
 // The file name is pinned in web/android.js and has to match the image
 // published with the installed unkernel version.
-//   npm run fetch-alpine
+//   pnpm run fetch-alpine
 import { mkdirSync, readFileSync, symlinkSync, existsSync, unlinkSync, lstatSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

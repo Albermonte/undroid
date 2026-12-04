@@ -196,7 +196,7 @@ verification).
 
 ## Browser with GPU rendering (2026-12-01)
 
-`npm run dev` serves the page. The built images live in `run/`
+`pnpm run dev` serves the page. The built images live in `run/`
 (`kernel.wasm`, `base.cpio`, `system.img`, `vendor.img`, the `/data`
 template). The page boots in a worker (4 CPUs), with `gl` and `gpu`: Mesa
 in Android renders through virgl on the browser's WebGL 2, the composer
@@ -437,7 +437,7 @@ docker run --rm -v unkernel-work:/src -v "$PWD:/repo" -w /repo undroid-kernel-bu
   node scripts/make-data-template.mjs /src/android/redroid16/data-preboot.img run/data-redroid16-preboot-3.kwsparse.gz
 # run/: kernel.wasm (kernel-android-smp), base.cpio, system.img
 # (system-microg.img), vendor.img and that template; then
-npm run dev
+pnpm run dev
 ```
 
 Make the template only from a pre-boot whose last line is `preboot: OK`.
@@ -545,8 +545,8 @@ the boot 5 s late on average. Its probe now checks every second in the
 guest for 15 s per call. One getprop through nsenter costs about 73 ms.
 
 The /data template is 28.1 MiB, and Cloudflare serves files of at most
-25 MiB, so `npm run build` writes it as 16 MiB parts with a manifest
-(TEMPLATE.json), and the hosted page joins them. `npm run dev` still
+25 MiB, so `pnpm run build` writes it as 16 MiB parts with a manifest
+(TEMPLATE.json), and the hosted page joins them. `pnpm run dev` still
 serves the single file from run/.
 
 The page now gives the guest 2048 MB by default (`mem=1024` still works).
@@ -598,7 +598,7 @@ page attached no network on localhost, which hid the crash there.
 
 eth0 now keeps 10.0.2.15/24, and init gets `androidboot.redroid_net_ndns=1
 androidboot.redroid_net_dns1=10.0.2.3`, the SDK's DNS server, because 8.8.8.8
-over UDP cannot go through a Wisp relay. The local servers (`npm run dev` and
+over UDP cannot go through a Wisp relay. The local servers (`pnpm run dev` and
 `scripts/serve-site.mjs`) now relay too, in `scripts/wisp-node.mjs`, with the
 Worker's session code (`cloudflare/wisp.js`). In Chrome through the dev server,
 boot_completed came 41.6 s after the page opened, the network was VALIDATED, and

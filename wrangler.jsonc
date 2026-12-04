@@ -4,7 +4,7 @@
   // (cloudflare/worker.js) for Android's internet. The files are served
   // before the Worker runs, so it only runs for the relay and the page
   // itself (the redirect to the canonical host).
-  // Site: https://undroid.run. Deploy: node scripts/build-site.mjs && npx wrangler deploy
+  // Site: https://undroid.run. Deploy: node scripts/build-site.mjs && pnpm wrangler deploy
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "undroid",
   "main": "cloudflare/worker.js",
