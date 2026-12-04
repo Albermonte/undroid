@@ -5,6 +5,7 @@
 Undroid is a static web app. It does not stream a cloud emulator: the guest kernel, the Android images and the GPU (WebGL 2 / virgl) run on the visitor's computer. Apps and `/data` are saved in this browser.
 
 - [Home]({{ORIGIN}}/): boot Android in the browser; drop an arm64 app (.apk, .apkm, .xapk or .apks) on the screen to install it.
+- [Agents]({{ORIGIN}}/agents.md): drive and debug this Android from an AI agent.
 - [Unkernel](https://unkernel.dev/) by [@_pi0_](https://x.com/_pi0_): the Linux-to-WebAssembly kernel and SDK this page uses.
 - [redroid](https://github.com/remote-android/redroid-doc): the Android 16 system and vendor images.
 - [microG](https://microg.org/): stands in for Google Play services.

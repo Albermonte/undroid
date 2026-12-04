@@ -68,11 +68,17 @@ if ! mountpoint -q $A; then
 	set +e
 fi
 # The class paths, as init gets them from derive_classpath (Android 12+).
-if [ ! -s $A/data/system/environ/classpath ]; then
-	mkdir -p $A/data/system/environ
-	env -i PATH=/system/bin LD_LIBRARY_PATH=/apex/com.android.sdkext/lib64:/system/lib64 $CHROOT $A /apex/com.android.sdkext/bin/derive_classpath /data/system/environ/classpath 2>/dev/null
+CP=$A/data/system/environ/classpath
+irregular() { [ -L "$1" ] || { [ -e "$1" ] && [ ! -f "$1" ]; }; }
+irregular $CP && rm -rf $CP
+BCP=
+if ! irregular $CP; then
+	if [ ! -s $CP ]; then
+		mkdir -p $A/data/system/environ
+		env -i PATH=/system/bin LD_LIBRARY_PATH=/apex/com.android.sdkext/lib64:/system/lib64 $CHROOT $A /apex/com.android.sdkext/bin/derive_classpath /data/system/environ/classpath 2>/dev/null
+	fi
+	BCP=$(sed -n 's/^export BOOTCLASSPATH //p' $CP)
 fi
-BCP=$(sed -n 's/^export BOOTCLASSPATH //p' $A/data/system/environ/classpath)
 
 want() { [ $# = 0 ] || [ -z "$STAGES" ] || echo " $STAGES " | grep -q " $1 "; }
 STAGES="$*"

@@ -30,6 +30,10 @@ The page is at <http://127.0.0.1:8788/>. `fetch-alpine` downloads the Alpine ima
 
 To build the kernel and images yourself, follow "Android 16: redroid and microG" in [docker/README.md](docker/README.md), copy the results into `run/` and restart the server. The kernel patches are in `patches/kernel/` and `patches/unkernel/`.
 
+## Agents
+
+An AI agent that controls a browser can drive the phone in the page: tap, type, take screenshots, read the UI tree, run a root shell, read logs, install APKs, restart or reset the phone, and save or restore checkpoints of `/data`. The tools are on `window.undroid` and, in Chrome with WebMCP, on `document.modelContext`. [web/agents.md](web/agents.md) explains how to connect and lists the tools. The "Agent tools" switch in the settings panel turns them off.
+
 ## How it works
 
 `web/` is the page. It boots unkernel with the Android kernel, an Alpine initramfs, read-only `system.img` and `vendor.img`, and a writable `/data` disk. The scripts in `docker/` are copied into the guest and start Android: init, the display and the network. redroid's composer hands each frame to `redroid-scanout`, which shows it with KMS on the page's WebGL 2 (virgl) GPU.

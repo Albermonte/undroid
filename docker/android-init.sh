@@ -7,6 +7,14 @@
 WAIT=${1:-60}
 A=/android
 /mnt/host/android-chroot.sh none >/dev/null 2>&1
+if [ "${UNDROID_UNTRUSTED_DATA:-0}" = 1 ]; then
+	grep -q "^/dev/[^ ]* $A/data ext4 " /proc/mounts || { echo "untrusted data disk did not mount"; exit 5; }
+	rm -rf $A/data/misc/undroid-webview.path $A/data/system/environ/classpath
+	rm -rf $A/data/app/*/com.android.webview-* $A/data/app/com.android.webview-*
+	for p in $A/data/misc/undroid-webview.path $A/data/system/environ/classpath $A/data/app/*/com.android.webview-* $A/data/app/com.android.webview-*; do
+		{ [ -e "$p" ] || [ -L "$p" ]; } && { echo "untrusted scrub failed: $p"; exit 4; }
+	done
+fi
 # With the real apexd, /apex starts empty (init mounts its tmpfs there).
 [ "${FAKE_APEXD:-0}" = 1 ] || { umount $A/apex 2>/dev/null; umount $A/apex 2>/dev/null; }
 

@@ -6,6 +6,8 @@ The site is undroid.run. Pushes to `main` deploy through Workers Builds, Cloudfl
 
 The files in `run/` are not in git. `images.json` pins each one by SHA-256, and the build downloads them from a GitHub release. After you rebuild the kernel or the images, run `pnpm run publish-images`: it uploads `run/`'s files as a new release and rewrites `images.json`. Commit that file, and the next push deploys the new images.
 
+Agents reach the page's tools through WebMCP in Chrome during its origin trial. Register https://undroid.run for the WebMCP trial and set the token as the Workers Builds build variable `WEBMCP_OT_TOKEN`. The build adds it to the page as an `origin-trial` meta tag. Without it, Chrome offers WebMCP only to visitors who turned on its flag, and agents still have `window.undroid`.
+
 Before the first deploy, set the Worker secret `WISP_SECRET` to a random value. Without it the relay answers 503.
 
 ```sh

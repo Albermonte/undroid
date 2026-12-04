@@ -196,7 +196,7 @@ components:
 
 **Creative North Star: "The Navy Stage"**
 
-One phone stands on a navy stage and starts booting the moment the page opens. Beside it, a white column holds the name, one headline, a paragraph of facts, a few gestures, the install button and six machine settings, in that order. The page plays the category standard straight: a device frame on a stage with a quiet column next to it, built to the craft level of hosted-device services such as Appetize.io and BrowserStack App Live. Deep Navy and white do almost all the work, and gold appears in the logo and once more as a highlight.
+One phone stands on a navy stage and starts booting the moment the page opens. Beside it, a white column holds the name, one headline, a paragraph of facts, a few gestures, the install button, the machine settings and the checkpoints, in that order. The page plays the category standard straight: a device frame on a stage with a quiet column next to it, built to the craft level of hosted-device services such as Appetize.io and BrowserStack App Live. Deep Navy and white do almost all the work, and gold appears in the logo and once more as a highlight.
 
 The column is sparse and flat. It has no cards and no shadows, and a single hairline separates the settings from what comes before. All the depth and all the ambient motion sit on the stage: the brand's stack of rounded hexagons turns slowly behind the phone while Android boots and stops when Android is ready or fails, so afterwards the only thing moving is Android itself. Installed to a home screen, the page drops the stage, the column and the stack, and the Android display fills a pure black screen.
 
@@ -337,7 +337,7 @@ Controls are pills, surfaces are softly rounded rectangles, and the hexagon supp
 
 ## Components
 
-The column has no cards, text inputs or navigation; the components below are everything the page uses.
+The column has no cards or navigation and one text input, the checkpoint name; the components below are everything the page uses.
 
 ### Buttons
 - **Shape:** Full pill (999px).
@@ -355,6 +355,13 @@ Three icon-only segments at the right end of the lockup row, in the chip group s
 
 ### Settings rows
 A two-column grid: an uppercase mono label on the left, a segment group or a read-only value on the right. CPUs (2 or 4), Memory (1024 MB or 2048 MB), Internet (On or Off) and Pixels (Scaled or Exact) are segments; Screen is a native select (`.pick`: JetBrains Mono 500 13px, ink on the page colour, 1px hairline border, pill radius, 30px tall, hover wash) grouped Sizes, Google, Samsung, Other, each option "name · W×H dp" with "(est.)" where the density is estimated; the value column is `minmax(0, 1fr)` so the select truncates rather than widening the page; with a custom size from the URL the select shows "Custom" and the Pixels row shows that size as a value instead of its segments; below 360px segment options pad 7px instead of 12px and the label column gap is 12px, so every row fits the column; Storage is a value in JetBrains Mono 500 13px ("This browser · OPFS").
+
+### Device row and checkpoints
+Device is the last settings row: three outline pills, Restart Android, Reboot and Factory reset. An outline pill is 30px tall, padded 0 12px, Manrope 500 13px in ink with a 1px line-colour border; hover fills it with the hover colour, and disabled is 40% opacity. A pill stays disabled while its action cannot run, for example Restart Android until Android is ready.
+
+Checkpoints follows the settings after 32px, with a mono label heading. A form holds the name field (a 30px pill with a 1px line-colour border, Manrope 400 14px), a `.pick` select (In this browser, As a file) and a Save pill. Under it sit a Restore from file pill and the list. Each row shows the name in Manrope 15px ink, its size and date in JetBrains Mono 11px secondary text, and Restore, Download and Delete as 26px outline pills at 12px; at 420px and below the pills move under the name. An empty list says "No checkpoints in this browser yet." in Caption secondary text.
+
+Erase, restore and delete ask first in one native dialog: page colour, 1px line-colour border, 12px radius, padded 20px, a Body small sentence, then Cancel as an outline pill and the action (Erase, Replace or Delete) as a solid pill. The backdrop is Deep Navy at 60%.
 
 ### Instruction list
 Rows of a 24px Phosphor icon in ink and a sentence in Slate Ink at 15px. Keycaps inside a sentence use JetBrains Mono 500 12px, padded 3px 6px, with a 4px radius and a 1px line-colour border that thickens to 2px at the bottom.

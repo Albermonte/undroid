@@ -11,6 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { siteInputs } from "./images.mjs";
+import { withOriginTrial } from "./origin-trial.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = resolve(process.argv[2] || join(root, ".build/site"));
@@ -40,10 +41,12 @@ const pageText = [
 	"robots.txt",
 	"sitemap.xml",
 	"llms.txt",
+	"agents.md",
 	"manifest.webmanifest",
 ];
 const pageBin = [
 	"android.js",
+	"agent",
 	"screen.js",
 	"screen-page.js",
 	"sw.js",
@@ -63,8 +66,10 @@ for (const f of pageText) {
 		if (!text.includes("static.cloudflareinsights.com/beacon.min.js"))
 			text = text.replace("</body>", `${snippet}</body>`);
 	}
+	if (f === "index.html") text = withOriginTrial(text, process.env.WEBMCP_OT_TOKEN);
 	writeFileSync(join(out, f), text);
 }
+console.log(process.env.WEBMCP_OT_TOKEN ? "WebMCP origin trial token on" : "WebMCP origin trial token skipped (set WEBMCP_OT_TOKEN)");
 console.log(CF_BEACON_TOKEN ? "web analytics beacon on" : "web analytics beacon skipped (set CF_BEACON_TOKEN)");
 for (const f of pageBin) copy(join(page, f), f);
 
@@ -171,6 +176,9 @@ writeFileSync(join(out, "_headers"), `/*
   Cross-Origin-Resource-Policy: cross-origin
 
 /llms.txt
+  Cross-Origin-Resource-Policy: cross-origin
+
+/agents.md
   Cross-Origin-Resource-Policy: cross-origin
 
 /img/system/*

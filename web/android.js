@@ -15,8 +15,18 @@
 // 540 px wide),
 // wayland=0, data=idb and nettest= (tests), and autotap= and installapk=
 // (tests, on a local dev server started with UNDROID_TEST_HOOKS=1).
-import { createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse } from "./sdk/web.mjs";
+import { createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse, resetDataDisk, gzipBlob, importDataDisk } from "./sdk/web.mjs";
 import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
+import { createReadiness } from "./agent/readiness.js";
+import { AgentError, createGate, createJobs, createQueue, createRegistry } from "./agent/core.js";
+import { ENABLED_KEY, agentToolsEnabled, callSummary, exposeWindow, registerWebMcp } from "./agent/adapters.js";
+import { defineTools, VERSION } from "./agent/tools.js";
+import { capture } from "./agent/screenshot.js";
+import { peekPending, clearPending, runReset, isUntrusted, markUntrusted, clearUntrusted, checkWebView } from "./agent/lifecycle.js";
+import { openStore } from "./agent/checkpoint-store.js";
+import { readHeader } from "./agent/checkpoint-file.js";
+import { createInstaller } from "./agent/install.js";
+import { mountAgentUi } from "./agent/ui.js";
 
 const q = new URLSearchParams(location.search);
 const screenSize = screenChoice(q);
@@ -29,6 +39,8 @@ async function testHookParam(name) {
 }
 const t0 = performance.now();
 const secs = () => ((performance.now() - t0) / 1000).toFixed(1);
+const readiness = createReadiness();
+if (q.get("idle") === "1") readiness.set("idle");
 
 function log(s) {
 	const line = `[android ${secs()}s] ${s}`;
@@ -43,9 +55,9 @@ function log(s) {
 const ui = (() => {
 	const $ = (id) => document.getElementById(id);
 	const boot = $("boot");
-	let pct = 0, settle = null, timer = 0, slowShown = false, detailed = false;
+	let pct = 0, settle = null, timer = 0, slowShown = false, detailed = false, since = t0, hideTimer = 0;
 	const tick = () => {
-		const s = (performance.now() - t0) / 1000;
+		const s = (performance.now() - since) / 1000;
 		if (settle) pct = Math.max(pct, settle.from + (settle.to - settle.from) * (1 - Math.exp(-(s - settle.at) / 14)));
 		$("boot-bar").style.width = `${pct.toFixed(1)}%`;
 		$("boot-time").textContent = `${Math.floor(s)}s`;
@@ -60,7 +72,7 @@ const ui = (() => {
 		stage(text, at, to = at) {
 			$("boot-stage").textContent = text;
 			pct = Math.max(pct, at);
-			settle = to > at ? { from: at, to, at: (performance.now() - t0) / 1000 } : null;
+			settle = to > at ? { from: at, to, at: (performance.now() - since) / 1000 } : null;
 			tick();
 		},
 		/** Boot progress from the guest. Replaces the generic "still working" line. */
@@ -75,10 +87,26 @@ const ui = (() => {
 			clearInterval(timer);
 			document.documentElement.classList.add("settled");
 			boot.classList.add("fading");
-			setTimeout(() => { boot.hidden = true; }, 650);
+			hideTimer = setTimeout(() => { boot.hidden = true; }, 650);
 			$("screen-box").focus({ preventScroll: true });
 		},
+		restarting(text) {
+			clearTimeout(hideTimer);
+			clearInterval(timer);
+			pct = 0;
+			settle = null;
+			slowShown = false;
+			detailed = false;
+			since = performance.now();
+			document.documentElement.classList.remove("settled");
+			boot.classList.remove("fading");
+			boot.hidden = false;
+			$("boot-stage").textContent = text;
+			timer = setInterval(tick, 250);
+			tick();
+		},
 		error(title, text) {
+			readiness.set("error", `${title}: ${text}`);
 			clearInterval(timer);
 			document.documentElement.classList.add("settled");
 			boot.hidden = true;
@@ -122,6 +150,7 @@ function wireInput(vm, canvas) {
 	};
 	let down = false;
 	canvas.addEventListener("pointerdown", (e) => {
+		if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 		canvas.setPointerCapture(e.pointerId);
 		down = true;
 		ev()?.moveTo(...at(e));
@@ -147,8 +176,12 @@ function wireInput(vm, canvas) {
 	const devtoolsKeys = ["KeyI", "KeyJ", "KeyC", "KeyK"];
 	const browserShortcut = (e) => e.metaKey || e.code === "F12" || (e.ctrlKey && e.shiftKey && devtoolsKeys.includes(e.code));
 	const held = new Set();
+	const typesInPage = (e) =>
+		document.querySelector("dialog[open]") !== null ||
+		(e.target instanceof Element && e.target.closest("input, select, textarea, [contenteditable]:not([contenteditable=false])") !== null);
 	for (const [type, isDown] of /** @type {const} */ ([["keydown", true], ["keyup", false]])) {
 		addEventListener(type, (e) => {
+			if (isDown && typesInPage(e)) return;
 			const code = keys[e.code] ?? domCodeToLinux(e.code);
 			if (code === undefined) return;
 			if (isDown ? browserShortcut(e) : !held.has(code)) return;
@@ -169,58 +202,29 @@ function wireInput(vm, canvas) {
  * Each is copied into Android's /data/local/tmp in pieces and installed with
  * its package manager (android-install.sh); the result shows on the screen.
  */
-function wireApkInstall(exec, box, ready) {
+/** The status line over the screen; `tag` prefixes the copy in the log. */
+const toast = (() => {
+	let hideTimer = 0;
+	return (msg, sticky = false, tag = "page") => {
+		const status = document.getElementById("apk-status");
+		if (status) {
+			status.textContent = msg;
+			status.classList.add("on");
+			clearTimeout(hideTimer);
+			if (!sticky) hideTimer = setTimeout(() => status.classList.remove("on"), 6000);
+		}
+		log(`${tag}: ${msg}`);
+	};
+})();
+
+function wireApkInstall(installer) {
 	const drop = document.getElementById("drop");
-	const status = document.getElementById("apk-status");
 	const picks = ["apk-pick", "apk-fab"].map((id) => document.getElementById(id)).filter(Boolean);
 	const input = /** @type {HTMLInputElement} */ (document.getElementById("apk-file"));
-	let hideTimer = 0;
-	const say = (msg, sticky = false) => {
-		status.textContent = msg;
-		status.classList.add("on");
-		clearTimeout(hideTimer);
-		if (!sticky) hideTimer = setTimeout(() => status.classList.remove("on"), 6000);
-		log(`apk: ${msg}`);
-	};
-	const CHUNK = 8 << 20;
-	let queue = Promise.resolve();
-	const install = async (file, { webview = false } = {}) => {
-		// .apk, or a bundle of a base APK and its splits: .apkm (APKMirror),
-		// .xapk (APKPure), .apks (SAI, bundletool)
-		const ext = /\.(apk|apkm|xapk|apks)$/i.exec(file.name)?.[1].toLowerCase();
-		if (!ext) return say(`${file.name}: not an Android app (.apk, .apkm, .xapk or .apks)`);
-		const path = `/android/data/local/tmp/install-${Date.now()}.${ext}`;
-		// The package manager takes apps once Android has started
-		let started = false;
-		await Promise.race([ready, new Promise((r) => setTimeout(r, 300))]).then(() => { started = true; });
-		if (!started || !ready.done) {
-			say(`${file.name}: waiting for Android to finish starting…`, true);
-			await ready;
-		}
-		const mb = (file.size / 1048576).toFixed(1);
-		try {
-			let r = await exec(`mkdir -p /android/data/local/tmp && : > ${path}`);
-			if (r.exitCode !== 0) return say(`${file.name}: cannot copy (${r.stderr || r.exitCode})`);
-			for (let off = 0; off < file.size; off += CHUNK) {
-				say(`Copying ${file.name}: ${Math.min(100, Math.round(((off + CHUNK) / file.size) * 100))}% of ${mb} MB`, true);
-				const piece = new Uint8Array(await file.slice(off, off + CHUNK).arrayBuffer());
-				r = await exec(`cat >> ${path}`, { input: piece });
-				if (r.exitCode !== 0) return say(`${file.name}: copy failed (${r.stderr || r.exitCode})`);
-			}
-			say(`Installing ${file.name}…`, true);
-			r = await exec(`/mnt/host/android-install.sh ${path}${webview ? " webview" : ""}`);
-			const out = String(r.stdout || r.stderr || "").trim();
-			if (r.exitCode === 0) return say(`Installed ${file.name}`);
-			const why = /INSTALL_FAILED_NO_MATCHING_ABIS/.test(out)
-				? "this download has no 64-bit ARM (arm64-v8a) code, and this Android runs 64-bit apps only. Look for an arm64-v8a variant of the app"
-				: out || `exit ${r.exitCode}`;
-			say(`${file.name}: not installed: ${why}`);
-		} catch (e) {
-			say(`${file.name}: ${e?.message || e}`);
-		}
-	};
+	// .apk, or a bundle of a base APK and its splits: .apkm (APKMirror),
+	// .xapk (APKPure), .apks (SAI, bundletool)
 	const enqueue = (files) => {
-		for (const f of files) queue = queue.then(() => install(f));
+		for (const f of files) installer.installQueued(f);
 	};
 
 	// Drops anywhere on the page (the browser would otherwise open the file)
@@ -257,8 +261,6 @@ function wireApkInstall(exec, box, ready) {
 		enqueue(input.files);
 		input.value = "";
 	});
-	enqueue.install = install;
-	enqueue.say = say;
 	return enqueue;
 }
 
@@ -286,7 +288,7 @@ async function downloadWebviewApk(onProgress) {
 	return new File([out], "webview.apk");
 }
 
-function wireOnDemandWebView(exec, ready, apk) {
+function wireOnDemandWebView(exec, readiness, installer, gate) {
 	let busy = false, timer = 0;
 	const status = async () => {
 		const r = await exec("/mnt/host/android-webview.sh status").catch(() => null);
@@ -297,28 +299,30 @@ function wireOnDemandWebView(exec, ready, apk) {
 		const st = await status();
 		if (st === "ready") {
 			clearInterval(timer);
-			await exec("/mnt/host/android-webview.sh enable").catch(() => {});
+			await gate.admit(() => exec("/mnt/host/android-webview.sh enable")).catch(() => {});
 			return;
 		}
 		if (st !== "request") return;
 		busy = true;
+		const say = (msg, sticky = false) => toast(msg, sticky, "apk");
 		try {
-			await exec("/mnt/host/android-webview.sh home").catch(() => {});
-			apk.say("Downloading WebView…", true);
+			await gate.admit(() => exec("/mnt/host/android-webview.sh home")).catch(() => {});
+			say("Downloading WebView…", true);
 			const file = await downloadWebviewApk((n, d) => {
-				apk.say(`Downloading WebView: ${Math.min(100, Math.round((n / d) * 100))}% of ${(d / 1048576).toFixed(0)} MB`, true);
+				say(`Downloading WebView: ${Math.min(100, Math.round((n / d) * 100))}% of ${(d / 1048576).toFixed(0)} MB`, true);
 			});
-			await apk.install(file, { webview: true });
-			const after = await exec("/mnt/host/android-webview.sh enable").catch(() => null);
+			const installed = await installer.installQueued(file, { webview: true });
+			if (!installed.ok) return;
+			const after = await gate.admit(() => exec("/mnt/host/android-webview.sh enable")).catch(() => null);
 			log(`webview: ${String(after?.stdout || "").trim().slice(0, 400)}`);
-			apk.say("WebView is installed");
+			say("WebView is installed");
 		} catch (e) {
-			apk.say(`WebView: ${e?.message || e}`);
+			say(`WebView: ${e?.message || e}`);
 		} finally {
 			busy = false;
 		}
 	};
-	ready.then(async () => {
+	readiness.untilReady().then(async () => {
 		if (!["idle", "request"].includes(await status())) return;
 		// The launcher deletes the icon if the stub is not installed yet, and
 		// it will not notice a row written while it is on screen. Retry until
@@ -326,7 +330,7 @@ function wireOnDemandWebView(exec, ready, apk) {
 		let tries = 0;
 		const place = async () => {
 			tries++;
-			const r = await exec("/mnt/host/android-webview.sh pin").catch((e) => ({ stdout: "", stderr: String(e?.message || e) }));
+			const r = await gate.admit(() => exec("/mnt/host/android-webview.sh pin")).catch((e) => ({ stdout: "", stderr: String(e?.message || e) }));
 			const out = String(r?.stdout || r?.stderr || "").trim();
 			log(`webview pin: ${out || "no reply"}`);
 			if (out.startsWith("wait") && tries < 12) setTimeout(place, 5000);
@@ -334,7 +338,7 @@ function wireOnDemandWebView(exec, ready, apk) {
 		place();
 		timer = setInterval(() => { tick(); }, 1500);
 		tick();
-	});
+	}, () => {});
 }
 
 /** autotap=X,Y@S[;X,Y@S...]: taps at pixels of the chosen screen S seconds after boot (tests). */
@@ -544,9 +548,13 @@ async function fetchTemplate(hosted) {
 	return template;
 }
 
-async function dataDisk(hosted) {
-	// data=idb (tests): IndexedDB even where OPFS works
-	const backend = q.get("data") !== "idb" && (await opfsAvailable().catch(() => false)) ? "opfs" : "idb";
+/** data=idb (tests): IndexedDB even where OPFS works */
+async function dataBackend() {
+	return q.get("data") !== "idb" && (await opfsAvailable().catch(() => false)) ? "opfs" : "idb";
+}
+
+/** @param {boolean} hosted @param {"opfs" | "idb"} backend */
+async function dataDisk(hosted, backend) {
 	/** @param {string} version */
 	const at = (version) => /** @type {const} */ ({ name: DATA.name, version, backend });
 	let where = at(DATA.version);
@@ -685,11 +693,206 @@ wireChoiceChip("chip-cpu", "cpus", guestCpus(), CPU_DEFAULT);
 wireChoiceChip("chip-mem", "mem", guestMem(), MEM_DEFAULT);
 wireChoiceChip("chip-net", "net", guestNet(), NET_DEFAULT);
 wireChoiceChip("chip-px", "px", screenSize.exact ? "exact" : "scaled", PX_DEFAULT);
+
+let lockHeld = false, storageBackend = null, boundExec = null, boundVm = null, boundCapture = null, boundExport = null;
+const local = (() => {
+	try {
+		return localStorage;
+	} catch {
+		return null;
+	}
+})();
+const phoneMode = document.documentElement.classList.contains("phone");
+let agentOn = agentToolsEnabled(local, phoneMode);
+const jobs = createJobs();
+const gate = createGate({ onWait: (n) => toast(`Waiting for ${n} running task${n === 1 ? "" : "s"}…`, true) });
+let markExec;
+const execReady = new Promise((r) => { markExec = r; });
+const execLater = (cmd, opts) => execReady.then((run) => run(cmd, opts));
+const installer = createInstaller({ exec: execLater, readiness, gate, say: (msg, sticky) => toast(msg, sticky, "apk") });
+const uploads = new Map();
+let uploadCount = 0;
+function stageUpload(file) {
+	const id = `u${++uploadCount}`;
+	uploads.set(id, file);
+	log(`upload ${id}: ${file.name} (${file.size} bytes)`);
+	return id;
+}
+function wireAgentUpload() {
+	const input = /** @type {HTMLInputElement | null} */ (document.getElementById("agent-upload"));
+	input?.addEventListener("change", () => {
+		for (const file of input.files ?? []) stageUpload(file);
+		input.value = "";
+	});
+}
+wireAgentUpload();
+let storeOpening = null;
+const browserStorage = { opfsRoot: () => navigator.storage.getDirectory(), openDb: (name, version) => indexedDB.open(name, version) };
+const checkpointStore = () =>
+	(storeOpening ??= dataBackend().then((backend) => openStore(backend, browserStorage)).catch((e) => {
+		storeOpening = null;
+		throw e;
+	}));
+const store = {
+	list: () => checkpointStore().then((s) => s.list()),
+	put: (name, file, o) => checkpointStore().then((s) => s.put(name, file, o)),
+	get: (name) => checkpointStore().then((s) => s.get(name)),
+	remove: (name) => checkpointStore().then((s) => s.remove(name)),
+	has: (name) => checkpointStore().then((s) => s.has(name)),
+};
+function download(blob, name) {
+	const a = document.createElement("a");
+	a.href = URL.createObjectURL(blob);
+	a.download = name;
+	a.click();
+	setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+}
+const IMPORT_WAIT_MS = 10_000;
+function importInWorker(bytes, o) {
+	const worker = new Worker(new URL("./agent/disk-worker.js", import.meta.url), { type: "module" });
+	return new Promise((resolve, reject) => {
+		worker.onmessage = ({ data }) => (data.ok ? resolve(data.blocks) : reject(new Error(data.message)));
+		worker.onerror = (e) => reject(new Error(e.message || "the disk worker did not start"));
+		worker.postMessage({ op: "import", bytes, ...o }, [bytes]);
+	}).finally(() => worker.terminate());
+}
+async function restoreCheckpoint({ name, untrusted }, backend) {
+	const stored = await store.get(name);
+	if (!stored) throw new Error(`no checkpoint named "${name}" in this browser`);
+	const trusted = !untrusted && !stored.untrusted;
+	if (!trusted) markUntrusted(local, backend);
+	const { imageOffset } = await readHeader(stored.file);
+	const bytes = await stored.file.slice(imageOffset).arrayBuffer();
+	const o = { name: DATA.name, version: DATA.version, size: DATA.size, waitMs: IMPORT_WAIT_MS };
+	const blocks = backend === "opfs" ? await importInWorker(bytes, o) : (await importDataDisk(bytes, { ...o, backend })).blocks;
+	if (trusted) clearUntrusted(local, backend);
+	return blocks;
+}
+let agentRunning = 0, agentLastName = "";
+const showAgentLast = () => {
+	const el = document.getElementById("agent-last");
+	if (el) el.textContent = agentRunning ? `${agentLastName} · running` : agentLastName;
+};
+const registry = createRegistry({
+	jobs,
+	gate,
+	isEnabled: () => agentOn,
+	phase: () => readiness.phase,
+	holdsLock: () => lockHeld,
+	onCall: ({ name, args }) => {
+		log(`agent: ${callSummary(name, args)}`);
+		agentRunning++;
+		agentLastName = name;
+		showAgentLast();
+		return () => {
+			agentRunning--;
+			showAgentLast();
+			if (name.startsWith("checkpoint_")) void agentUi.refresh();
+		};
+	},
+});
+defineTools(registry, {
+	exec: (cmd, opts) => (boundExec ? boundExec(cmd, opts) : Promise.reject(new AgentError("NOT_READY", "Android has not started yet"))),
+	queue: createQueue(),
+	jobs,
+	readiness,
+	now: () => performance.now(),
+	screen: screenSize,
+	machine: () => ({ cpus: guestCpus(), mem: guestMem(), net: guestNet() === "1", storage: storageBackend }),
+	agentEnabled: () => agentOn,
+	quota: async () => {
+		const e = await navigator.storage?.estimate?.();
+		return e ? { usage: e.usage ?? 0, quota: e.quota ?? 0 } : null;
+	},
+	evdev: () => boundVm?.evdev,
+	sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+	capture: (o) => (boundCapture ? boundCapture(o) : Promise.reject(new AgentError("NOT_READY", "the screen is not there yet"))),
+	gate,
+	sync: async (o) => (boundVm ? boundVm.sync(o) : true),
+	reload: () => location.reload(),
+	defer: (fn) => setTimeout(fn, 300),
+	local,
+	ui: { restarting: (text) => ui.restarting(text), say: (text, sticky) => toast(text, sticky, "agent"), ready: () => ui.ready() },
+	installer,
+	uploads,
+	fetch: (url, init) => fetch(url, init),
+	exportData: () => (boundExport ? boundExport() : Promise.reject(new AgentError("NOT_READY", "Android has not started yet"))),
+	gzip: gzipBlob,
+	store,
+	download,
+	data: { name: DATA.name, version: DATA.version, size: DATA.size },
+	date: () => new Date(),
+});
+exposeWindow(window, registry, VERSION);
+const agentUi = mountAgentUi({ registry, jobs, readiness, store, stage: stageUpload, say: (text, sticky) => toast(text, sticky, "page") });
+let webMcp = null;
+function syncWebMcp() {
+	webMcp?.abort();
+	webMcp = null;
+	if (!agentOn) return;
+	webMcp = new AbortController();
+	registerWebMcp(document, navigator, registry, webMcp.signal).then(
+		(n) => n && log(`agent: ${n} of ${registry.list().length} tools registered with WebMCP`),
+		(e) => log(`agent: WebMCP: ${e?.message || e}`),
+	);
+}
+function wireAgentChip() {
+	const el = document.getElementById("chip-agent");
+	if (!el) return;
+	const buttons = /** @type {HTMLButtonElement[]} */ ([...el.querySelectorAll("button[data-agent]")]);
+	const show = () => {
+		for (const b of buttons) b.setAttribute("aria-pressed", String((b.dataset.agent === "on") === agentOn));
+	};
+	for (const b of buttons) {
+		b.addEventListener("click", () => {
+			agentOn = b.dataset.agent === "on" && !phoneMode;
+			try {
+				if (agentOn) local?.removeItem(ENABLED_KEY);
+				else local?.setItem(ENABLED_KEY, "off");
+			} catch {}
+			show();
+			syncWebMcp();
+		});
+	}
+	addEventListener("storage", (e) => {
+		if (e.key !== ENABLED_KEY && e.key !== null) return;
+		agentOn = agentToolsEnabled(local, phoneMode);
+		show();
+		syncWebMcp();
+	});
+	show();
+}
+wireAgentChip();
+syncWebMcp();
+if (agentOn) console.info("Undroid agent tools are on. Call undroid.help() to list them.");
 if (screenSize.custom) {
 	document.getElementById("chip-px").hidden = true;
 	const pxCustom = document.getElementById("px-custom");
 	pxCustom.textContent = `${screenSize.width}×${screenSize.height} at ${screenSize.dpi} dpi, from the link`;
 	pxCustom.hidden = false;
+}
+
+const WEBVIEW_LEFT = "the checkpoint's WebView could not be removed";
+const SCRUB_LEFT = "files the page removes from an uploaded checkpoint (its WebView, its class path list) could not be removed";
+const SCRUB_FAILED = 4;
+const DATA_UNMOUNTED = "the checkpoint's data disk did not mount: it holds a broken filesystem. A factory reset starts a new phone";
+const MOUNT_FAILED = 5;
+
+async function beforeFirstReady(exec, backend) {
+	if (!local || !isUntrusted(local, backend)) return true;
+	let check;
+	try {
+		check = await checkWebView(exec);
+	} catch (e) {
+		check = { ok: false, removed: false, output: e?.message || String(e) };
+	}
+	log(`checkpoint: WebView check: ok=${check.ok} removed=${check.removed} ${check.output}`);
+	if (check.ok) {
+		clearUntrusted(local, backend);
+		return true;
+	}
+	ui.error("Checkpoint restore failed", WEBVIEW_LEFT);
+	return false;
 }
 
 async function main() {
@@ -714,9 +917,38 @@ async function main() {
 		}
 	}
 	if (!(await lockData())) {
+		readiness.set("locked");
 		log("already running in another tab");
 		ui.error("Already open in another tab", "Android is running in another tab or window of this site. Close it, then reload this page.");
 		return;
+	}
+	lockHeld = true;
+	const backend = await dataBackend();
+	storageBackend = backend;
+	const pending = local && peekPending(local, backend);
+	if (pending?.kind === "reset") {
+		ui.stage("Erasing the phone…", 4);
+		try {
+			await runReset({ resetDataDisk }, DATA, backend);
+			clearPending(local, backend);
+			log(`/data: erased by a factory reset (${backend})`);
+		} catch (e) {
+			ui.error("Factory reset failed", e?.message || String(e));
+			return;
+		}
+	}
+	if (pending?.kind === "restore") {
+		ui.stage("Restoring checkpoint…", 4);
+		try {
+			const blocks = await restoreCheckpoint(pending, backend);
+			clearPending(local, backend);
+			log(`/data: restored checkpoint "${pending.name}" (${blocks} blocks, ${backend})`);
+		} catch (e) {
+			clearPending(local, backend);
+			log(`/data: checkpoint restore failed: ${e?.stack || e}`);
+			ui.error("Checkpoint restore failed", e?.message || String(e));
+			return;
+		}
 	}
 	// eth0: the SDK's user-mode network (DHCP 10.0.2.15, DNS). Its TCP goes
 	// through the Wisp relay at /wisp/: cloudflare/worker.js on the site,
@@ -725,31 +957,27 @@ async function main() {
 	const wispTok = /** @type {HTMLMetaElement | null} */ (document.querySelector("meta[name=undroid-wisp]"))?.content;
 	const hostedWisp = `${wss}://${location.host}/wisp/${wispTok ? `?t=${encodeURIComponent(wispTok)}` : ""}`;
 	const relay = guestNet() === "0" ? null : hostedWisp;
-	// Resolved when Android's boot has completed (the ready check below)
-	let markReady;
-	const androidReady = /** @type {Promise<void> & { done?: boolean }} */ (new Promise((r) => { markReady = r; }));
-	androidReady.then(() => { androidReady.done = true; });
 	// Install works from the start: files picked or dropped early wait for
 	// Android, with a message on the screen
-	let markExec;
-	const execReady = new Promise((r) => { markExec = r; });
-	const execLater = (cmd, opts) => execReady.then((run) => run(cmd, opts));
-	const installApks = wireApkInstall(execLater, document.getElementById("screen-box"), androidReady);
+	const installApks = wireApkInstall(installer);
 	for (const id of ["apk-pick", "apk-fab"]) {
 		const el = /** @type {HTMLButtonElement | null} */ (document.getElementById(id));
 		if (el) el.disabled = false;
 	}
 	ui.stage("Starting the Linux kernel…", 8);
+	/** @type {import("./sdk/web.mjs").DiskSpec[]} */
+	const disks = [
+		{ kind: "http", url: abs(img.system), readOnly: true },
+		{ kind: "http", url: abs(img.vendor), readOnly: true },
+		await dataDisk(img.hosted, backend),
+	];
+	const dataIndex = disks.findIndex((d) => d.kind === "data");
 	const vm = await createKernel({
 		kernel: "./kernel.wasm",
 		initrd: "./base.cpio",
 		cmdline: CMDLINE,
 		distro: img.distro,
-		disks: [
-			{ kind: "http", url: abs(img.system), readOnly: true },
-			{ kind: "http", url: abs(img.vendor), readOnly: true },
-			await dataDisk(img.hosted),
-		],
+		disks,
 		cpus,
 		memoryMiB: mem,
 		// CPU threads block (memory.atomic.wait32), which the page's main
@@ -763,6 +991,7 @@ async function main() {
 		...(relay ? { net: { kind: "net", backend: { kind: "wisp", servers: relay } } } : {}),
 		log: (m) => log(`kernel: ${m}`),
 	});
+	readiness.set("kernel");
 	log(`booted (transport ${vm.transport})`);
 	ui.stage("Starting the Linux kernel…", 14);
 	const box = document.getElementById("screen-box");
@@ -772,6 +1001,7 @@ async function main() {
 	const st = paint(vm, canvas, () => wl.active);
 	if (useWayland) wl = attachWayland(vm, box, stage, canvas, (active) => { if (!active) st.kick(); });
 	wireInput(vm, box);
+	boundCapture = (o) => capture({ kmsCanvas: canvas, wl, screen: screenSize }, o);
 	void autotaps(vm);
 	// The app flushes the guest's disks on quit and when hidden (KW.sync()).
 	window.KW = { started: true, sync: (opts) => vm.sync(opts), stats: () => vm.stats(), wayland: () => ({ ...wl, activeWin: !!wl.activeWin }) };
@@ -791,6 +1021,9 @@ async function main() {
 	// server (connect and handshake), not for the program
 	const exec = (cmd, opts = {}) => vm.exec("sh", ["-c", cmd], { user: "root", timeout: 300_000, ...opts });
 	markExec(exec);
+	boundExec = exec;
+	boundVm = vm;
+	boundExport = () => vm.exportDisk(dataIndex);
 	// The bring-up scripts into the guest, then Android's init in the background.
 	for (const name of SCRIPTS) {
 		const res = await fetch(`./scripts/${name}`);
@@ -798,7 +1031,8 @@ async function main() {
 		const r = await exec(`mkdir -p /mnt/host && cat > /mnt/host/${name} && chmod 755 /mnt/host/${name}`, { input });
 		if (r.exitCode !== 0) log(`copy ${name}: exit ${r.exitCode} ${r.stderr}`);
 	}
-	wireOnDemandWebView(exec, androidReady, installApks);
+	readiness.set("booting");
+	wireOnDemandWebView(exec, readiness, installer, gate);
 	// installapk=URL@S (tests): install the APK at URL, on this server,
 	// S seconds after boot, as a dropped file would be
 	// (several: URL@S;URL@S)
@@ -825,15 +1059,17 @@ async function main() {
 		"$P | grep -E '^\\[(sys\\.boot_completed|init\\.svc\\.(zygote|system_server|surfaceflinger|bootanim))\\]:'";
 	const screenProbeCmd = "IPID=$(ps -o pid,args | awk '$2 == \"/system/bin/init\" && $3 == \"second_stage\" {print $1; exit}'); " +
 		"W=\"timeout 8 nsenter -t $IPID -m -p -u -r -w /system/bin/cmd window\"; $W size; $W density";
+	const boot = readiness.bootId;
+	const watching = () => readiness.isCurrent(boot) && readiness.phase === "booting";
 	const watchBoot = async () => {
-		if (androidReady.done) return;
+		if (!watching()) return;
 		let text;
 		try {
 			const r = await exec(probeCmd, { timeout: 20_000 });
 			text = String(r?.stdout || "");
 		} catch (e) {
 			log(`boot: probe failed (${e?.message || e}); ${fmtStats()}`);
-			if (!androidReady.done) setTimeout(watchBoot, 10_000);
+			if (watching()) setTimeout(watchBoot, 10_000);
 			return;
 		}
 		const props = {};
@@ -844,7 +1080,8 @@ async function main() {
 		const svc = (n) => props[`init.svc.${n}`] || "down";
 		if (props["sys.boot_completed"] === "1") {
 			log("Android is ready (boot completed)");
-			markReady();
+			if (!(await beforeFirstReady(exec, backend))) return;
+			readiness.markReady(boot);
 			exec(screenProbeCmd, { timeout: 20_000 })
 				.then((r) => log(`screen: ${describeScreenProbe(r)}`))
 				.catch((e) => log(`screen: probe failed (${e?.message || e})`));
@@ -866,12 +1103,17 @@ async function main() {
 			else if (svc("zygote") === "running" || svc("surfaceflinger") === "running") ui.detail("Starting system services…");
 			log(`boot: ${noinit ? "init not up yet" : `zygote=${svc("zygote")} system_server=${svc("system_server")} surfaceflinger=${svc("surfaceflinger")} bootanim=${svc("bootanim")}`}; ${fmtStats()}`);
 		}
-		if (!androidReady.done) setTimeout(watchBoot, noinit ? 2_000 : text.trim() ? 0 : 10_000);
+		if (watching()) setTimeout(watchBoot, noinit ? 2_000 : text.trim() ? 0 : 10_000);
 	};
 	setTimeout(watchBoot, 8_000);
 	const wait = Number(q.get("wait") || 1800);
-	exec(`LOG_LINES=1 ANDROID_WAYLAND=${useWayland ? 1 : 0} REDROID_DPI=${screenSize.dpi} /mnt/host/android-init.sh ${wait} > /tmp/init-report.txt 2>&1`)
-		.then((r) => log(`android-init.sh ended: exit ${r.exitCode}`)).catch((e) => log(`init: ${e}`));
+	const untrustedEnv = local && isUntrusted(local, backend) ? "UNDROID_UNTRUSTED_DATA=1 " : "";
+	exec(`${untrustedEnv}LOG_LINES=1 ANDROID_WAYLAND=${useWayland ? 1 : 0} REDROID_DPI=${screenSize.dpi} /mnt/host/android-init.sh ${wait} > /tmp/init-report.txt 2>&1`)
+		.then((r) => {
+			log(`android-init.sh ended: exit ${r.exitCode}`);
+			if (r.exitCode === SCRUB_FAILED) ui.error("Checkpoint restore failed", SCRUB_LEFT);
+			if (r.exitCode === MOUNT_FAILED) ui.error("Checkpoint restore failed", DATA_UNMOUNTED);
+		}).catch((e) => log(`init: ${e}`));
 	vm.gl?.ready?.then((r) => log(`GL renderer: ${r}`)).catch((e) => log(`GL: ${e}`));
 }
 

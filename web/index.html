@@ -247,6 +247,7 @@
     font-size: 13px; line-height: 1.45; text-align: center; pointer-events: none; box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.55);
   }
   #apk-status.on { display: block; }
+  .agent-upload { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   /* Light pills on the dark screen: Reload, and the install button of the
      home-screen app */
@@ -329,7 +330,42 @@
   .pick:focus-visible { outline-offset: 1px; }
   .seg button:focus-visible { outline-offset: 1px; border-radius: 999px; }
   .v { font: 500 13px/1.4 var(--mono); color: var(--ink); }
+  .agent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
   .note { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
+  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+  button.ghost, button.solid {
+    height: 30px; padding: 0 12px; font: 500 13px var(--sans); color: var(--ink); background: transparent;
+    border: 1px solid var(--line); border-radius: 999px; cursor: pointer; transition: background-color 0.2s var(--ease);
+  }
+  button.ghost:hover { background: var(--hover); }
+  button.solid { color: var(--solid-ink); background: var(--solid); border-color: var(--solid); }
+  button.solid:hover { background: var(--solid-hover); border-color: var(--solid-hover); }
+  button.ghost:active, button.solid:active { transform: translateY(1px); }
+  button.ghost:disabled { opacity: 0.4; cursor: default; transform: none; background: transparent; }
+  button.ghost.small { height: 26px; padding: 0 10px; font-size: 12px; }
+  .checkpoints { margin-top: 32px; }
+  .checkpoints h2 { margin: 0 0 12px; font: 400 12px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); }
+  .cp-save { display: flex; flex-wrap: wrap; gap: 6px; }
+  .field {
+    flex: 1 1 140px; min-width: 0; height: 30px; padding: 0 12px;
+    font: 400 14px var(--sans); color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 999px;
+  }
+  .field::placeholder { color: var(--ink-2); }
+  .field:focus-visible { outline-offset: 1px; }
+  #cp-upload-pick { margin-top: 8px; }
+  .cp-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
+  .cp-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; }
+  .cp-name { font-size: 15px; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+  .cp-meta { grid-column: 1; font: 400 11px/1.45 var(--mono); color: var(--ink-2); }
+  .cp-list .acts { grid-column: 2; grid-row: 1 / span 2; }
+  .cp-list li.empty { display: block; font-size: 13px; color: var(--ink-2); }
+  dialog.confirm {
+    max-width: min(360px, calc(100vw - 32px)); padding: 20px; color: var(--ink); background: var(--page);
+    border: 1px solid var(--line); border-radius: 12px;
+  }
+  dialog.confirm::backdrop { background: rgba(4, 7, 36, 0.6); }
+  dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
+  dialog.confirm .acts { justify-content: flex-end; }
 
   footer { margin-top: 40px; color: var(--ink-2); font-size: 12px; line-height: 1.6; }
   footer p { margin: 0 0 4px; }
@@ -369,6 +405,10 @@
   @media (max-width: 359px) {
     .rows { column-gap: 12px; }
     .seg button { padding: 6px 7px; }
+  }
+  @media (max-width: 420px) {
+    .cp-list li { grid-template-columns: minmax(0, 1fr); }
+    .cp-list .acts { grid-column: 1; grid-row: auto; margin-top: 4px; }
   }
 
   /* Home-screen / pinned PWA: this device is the phone. No chrome, no
@@ -480,6 +520,7 @@
         <svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"/></svg>
       </button>
       <input id="apk-file" type="file" accept=".apk,.apkm,.xapk,.apks,application/vnd.android.package-archive" multiple hidden>
+      <input id="agent-upload" type="file" multiple class="agent-upload" aria-label="Files for agent tools">
       <p class="types"><span>.apk .apkm .xapk .apks</span><span>64-bit ARM (arm64-v8a)</span></p>
     </div>
 
@@ -510,8 +551,37 @@
         <span id="px-custom" class="v" hidden></span>
         <span class="k">Storage</span>
         <span id="chip-store" class="v">Checking…</span>
+        <span class="k" id="k-agent">Agent tools</span>
+        <div class="agent">
+          <div id="chip-agent" class="seg" role="group" aria-labelledby="k-agent">
+            <button type="button" data-agent="on" title="AI agents can control this phone through window.undroid and WebMCP (default)">On</button>
+            <button type="button" data-agent="off" title="Agent tools are off in this browser">Off</button>
+          </div>
+          <span id="agent-last" class="v" aria-live="polite"></span>
+        </div>
+        <span class="k" id="k-device">Device</span>
+        <div class="acts" role="group" aria-labelledby="k-device">
+          <button id="dev-restart" class="ghost" type="button" disabled title="Restart Android's system services; the Linux kernel keeps running">Restart Android</button>
+          <button id="dev-reboot" class="ghost" type="button" disabled title="Reload the page and boot again; apps and data are kept">Reboot</button>
+          <button id="dev-reset" class="ghost" type="button" disabled title="Erase this phone's apps and data">Factory reset</button>
+        </div>
       </div>
       <p class="note">Changing a setting restarts Android.</p>
+    </section>
+
+    <section id="checkpoints" class="checkpoints" aria-label="Checkpoints">
+      <h2>Checkpoints</h2>
+      <form id="cp-save" class="cp-save">
+        <input id="cp-name" class="field" type="text" required maxlength="64" placeholder="Name" aria-label="Checkpoint name" autocomplete="off" spellcheck="false">
+        <select id="cp-to" class="pick" aria-label="Where to save it">
+          <option value="browser">In this browser</option>
+          <option value="file">As a file</option>
+        </select>
+        <button class="ghost" type="submit" disabled>Save</button>
+      </form>
+      <button id="cp-upload-pick" class="ghost" type="button" disabled>Restore from file</button>
+      <input id="cp-upload" type="file" accept=".undroid-checkpoint" hidden>
+      <ul id="cp-list" class="cp-list"></ul>
     </section>
 
     <footer>
@@ -531,6 +601,16 @@
       <summary>Boot log</summary>
       <pre id="log"></pre>
     </details>
+
+    <dialog id="confirm-dialog" class="confirm">
+      <form method="dialog">
+        <p id="confirm-text"></p>
+        <div class="acts">
+          <button class="ghost" value="cancel">Cancel</button>
+          <button id="confirm-ok" class="solid" value="ok"></button>
+        </div>
+      </form>
+    </dialog>
   </aside>
 </main>
 

@@ -1,0 +1,175 @@
+# Undroid for AI agents
+
+Undroid runs Android 16 in a browser tab. The page gives agents tools to
+drive that Android: tap, type, take screenshots, read the UI tree, run a
+root shell, read logs and crashes, install APKs, restart or reset the
+phone, and save or restore checkpoints of `/data`. The tools run in the
+visitor's tab, against the phone in that tab, with no server involved.
+
+The tools are on by default. The "Agent tools" row in the page's settings
+panel turns them off for this browser and shows the last call. Every call
+is also written to the page's log.
+
+## Connect
+
+Open {{ORIGIN}}/ in a browser your agent controls, then use one of these.
+
+- Chrome DevTools MCP: `evaluate_script` with
+  `async () => await undroid.help()` lists the tools. Call one the same way:
+  `async () => await undroid.tap({ x: 270, y: 480 })`.
+- Playwright MCP: `browser_evaluate` with the same functions.
+- WebMCP: in a Chrome with WebMCP, each tool is registered on
+  `document.modelContext` with its name, description and input schema.
+  Results come back as JSON text. A failed call comes back as
+  `{"error":{"code":"…","message":"…"}}` instead of an exception, because
+  WebMCP passes on only an exception's name.
+
+`window.undroid` has `version`, `help()`, `call(name, args)`,
+`job({ jobId, waitS })`, and one function per tool. Every call is async
+and resolves to plain JSON.
+
+## First calls
+
+1. `await undroid.wait_ready({ timeoutS: 25 })` returns the status. Call
+   it again while `phase` is `loading`, `kernel`, `booting` or
+   `restarting`. A first visit downloads about 800 MB and boots in one to
+   a few minutes.
+2. `await undroid.screenshot()` returns a JPEG data URL of the screen.
+3. `await undroid.ui_tree()` returns the clickable and text nodes with
+   their bounds.
+
+## Coordinates
+
+`tap`, `long_press` and `swipe` take Android display pixels: `x` from 0 to
+the screen width, `y` from 0 to the screen height. `status()` gives
+`screen.width`, `screen.height` and `screen.dpi`. `ui_tree` bounds are
+`[left, top, right, bottom]` in the same pixels, so tap the middle of a
+node's bounds. A screenshot is scaled down to `maxEdge` (default 1024);
+multiply its pixel coordinates by its `scale` to get display pixels.
+
+## Phases
+
+`status().phase` is one of:
+
+| Phase | Meaning |
+| --- | --- |
+| `idle` | The page was opened with `?idle=1` and does not boot. |
+| `loading` | Downloading images and starting the kernel. |
+| `kernel` | The Linux kernel runs; Android is not started yet. |
+| `booting` | Android is starting. |
+| `ready` | Android has finished booting. Every tool works. |
+| `restarting` | Android's framework is restarting. |
+| `error` | Boot failed; `lastError` says why. |
+| `locked` | Another tab of this site owns the phone's data. |
+
+Each tool needs a phase. `status`, `wait_ready`, `job`, `uploads` and
+`checkpoint_list` work at any time. `screenshot` and `restart_android`
+need the kernel. `reboot`, `factory_reset`, `checkpoint_restore`,
+`checkpoint_delete` and `checkpoint_download` work in a tab that owns the
+data, also after an error. The other tools need `ready`. A tool called too
+early fails with `NOT_READY`.
+
+## One tab at a time
+
+Only one tab of a site can use the phone's data. Every other tab shows
+`locked` and its tools fail with `LOCKED`. Close the other tab and reload,
+or use the tab that owns it.
+
+## Jobs
+
+Long operations (`install_apk`, `checkpoint_save`, `restart_android`)
+return `{ jobId }` at once. Wait for the result with
+`await undroid.job({ jobId, waitS: 25 })`. It waits at most 25 seconds,
+so one call stays inside the evaluate and tool timeouts of most agents,
+then returns the job's `state`: `running` with its `progress`, `done` with
+its `result`, or `failed` with its `error` (`code` and `message`). Call it
+again while the state is `running`.
+
+## Shell, logs and crashes
+
+- `shell({ cmd, timeoutS, maxBytes })` runs `cmd` as root inside Android
+  with `/system/bin/sh` and Android's environment, like `adb shell`. It
+  returns `exitCode`, `stdout`, `stderr` and `truncated`. At `timeoutS`
+  (default 60, at most 600) the whole command, pipelines and background
+  jobs included, is stopped and the call fails with `TIMEOUT`.
+- `logcat({ lines, buffer, tags, level, pkg, since, clear })` reads the
+  log. `pkg` keeps lines from that app's process. `clear: true` empties the
+  buffer instead of reading it, so read first if you need the lines.
+- `crashes({ pkg, since })` returns the crash buffer, ANR files and
+  tombstones.
+
+## Apps
+
+- `launch({ pkg })` starts an app's launcher activity. `activity` picks
+  another one.
+- `stop_app({ pkg })`, `uninstall({ pkg })`, `open_uri({ uri, pkg })`.
+- `install_apk({ uploadId })` or `install_apk({ url })` installs an arm64
+  `.apk`, `.apkm`, `.xapk` or `.apks`. A `url` is fetched without cookies,
+  so its server must allow CORS.
+
+## Uploads
+
+To give the page a file from the agent's computer, set it on the
+`#agent-upload` input (Chrome DevTools MCP: `upload_file`; Playwright MCP:
+`browser_file_upload`). The input only stages files. `uploads()` lists
+them with an `uploadId`, name and size; pass the `uploadId` to
+`install_apk` or `checkpoint_restore`. Staged files stay in memory until they are used or
+the page reloads.
+
+## Device controls
+
+- `restart_android()` restarts Android's framework (a job, about a
+  minute). The kernel keeps running.
+- `reboot()` reloads the page and boots again. It resolves before the
+  reload; poll `status` once the page is back.
+- `factory_reset({ confirm: "erase" })` erases the phone's apps, accounts
+  and data, then boots from a fresh copy. Checkpoints in this browser are
+  kept.
+
+## Checkpoints
+
+A checkpoint is a copy of `/data`: apps, accounts and settings. It is not
+a memory snapshot, so a restore is a cold boot.
+
+- `checkpoint_save({ name, to: "browser" })` stores it in this browser.
+  `to: "file"` downloads it as an `.undroid-checkpoint` file instead.
+- `checkpoint_list()` returns `{ checkpoints, quota }`: each stored
+  checkpoint with its name, size and date, and the browser's storage use.
+- `checkpoint_download({ name })` and `checkpoint_delete({ name })` act on
+  a stored one.
+- `checkpoint_restore({ name, confirm: "replace" })` or
+  `checkpoint_restore({ uploadId, confirm: "replace" })` replaces the
+  phone's data and reloads the page.
+
+A checkpoint file from someone else can hold their apps. When one is
+restored, the page removes any WebView it holds.
+
+## Errors
+
+A failed call rejects with an `Error` whose `code` is one of these, and
+whose message starts with the code.
+
+| Code | Meaning |
+| --- | --- |
+| `NOT_READY` | The phone is not in a phase this tool needs. |
+| `LOCKED` | Another tab owns the phone's data. |
+| `BUSY` | A reboot, reset, restore or restart is running. |
+| `TIMEOUT` | The command ran past its time limit and was stopped. |
+| `BAD_ARGS` | An argument is missing, of the wrong type or out of range. |
+| `GUEST_ERROR` | Android returned an error; the message has its output. |
+| `DISABLED` | Agent tools are off in this browser. |
+| `NEEDS_CONFIRM` | Pass the `confirm` value the tool asks for. |
+
+## Latency
+
+Measured in Playwright's Chromium on a 12-thread Mac. Smaller machines
+are slower.
+
+| Call | Time |
+| --- | --- |
+| `tap`, `key`, `swipe` start | under 0.1 s |
+| `screenshot` | about 20 ms |
+| `shell` with a short command | about 0.2 s |
+| `logcat` | about 0.2 s |
+| `launch` | 0.3 to 4 s |
+| `ui_tree` | 3 to 5 s |
