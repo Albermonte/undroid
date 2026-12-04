@@ -29,7 +29,7 @@ The whole phone runs on the visitor's own machine, inside the tab: no cloud VM, 
 - Booting takes time: boot_completed came 41.6 s after the page opened in Chrome through the dev server (2026-12-03). The page shows progress until Android reports boot completed.
 - Input: click and drag on the screen is touch, the keyboard types into Android, Esc is Back. Browser shortcuts (DevTools) stay with the browser.
 - App install: drop an .apk, .apkm, .xapk or .apks on the screen, or pick one. Only 64-bit ARM (arm64-v8a) builds run.
-- Machine choices on the page: 2 or 4 CPUs, 1024 or 2048 MB of memory, internet on or off. Storage use is shown.
+- Machine choices on the page: 2 or 4 CPUs, 1024 or 2048 MB of memory, internet on or off, the screen size (360x640, 360x800 or 411x914 dp) and its pixels (scaled or exact). Storage use is shown.
 - Deployed as a static site with a Cloudflare Worker that relays Android's network (Wisp). The local dev server relays too.
 
 ## Capabilities and Constraints
@@ -37,7 +37,7 @@ The whole phone runs on the visitor's own machine, inside the tab: no cloud VM, 
 - Android 16, 64-bit only: 32-bit APKs do not run. No Google Play Store; microG stands in for Play services.
 - Internet goes through a Wisp relay: TCP only, no UDP. Private and loopback addresses and mail ports are refused.
 - One running phone per browser: a second tab shows "Already open in another tab".
-- The screen is 540x960, portrait. Android draws its own navigation bar.
+- The screen is portrait: 540x960 at 240 dpi by default (360x640 dp). 360x800 and 411x914 dp can be picked, scaled to 540 px wide or at the real phone's pixels and density, which renders slower; any portrait size by URL (`screen=WxH@DPI`). Android draws its own navigation bar.
 - Disk images are read on demand with Range requests; the first visit fills /data from a 28 MiB template.
 - Error states the page must keep: browser without cross-origin isolation, no WebGL 2, images not built (local), already open in another tab.
 

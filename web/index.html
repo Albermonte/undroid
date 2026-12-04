@@ -160,6 +160,8 @@
     --pad-y: 32px;
     --bezel: 10px;
     --radius: 42px;
+    --screen-w: 540;
+    --screen-h: 960;
   }
   :root[data-theme="light"] { color-scheme: light; }
   :root[data-theme="dark"] { color-scheme: dark; }
@@ -182,7 +184,7 @@
   }
 
   /* The stage: a navy frame around the phone, over the brand's stack of
-     hexagon layers. The screen is the largest 540:960 rectangle that fits
+     hexagon layers. The screen is the largest rectangle of the chosen screen's ratio that fits
      beside the column (wide windows) or above it (narrow ones). */
   #stage {
     position: sticky; top: var(--gutter); flex: none; isolation: isolate; overflow: hidden;
@@ -204,11 +206,11 @@
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 28px 64px -12px rgba(0, 0, 0, 0.6);
   }
   #screen-box {
-    position: relative; aspect-ratio: 540 / 960; background: #000; border-radius: calc(var(--radius) - var(--bezel));
+    position: relative; aspect-ratio: var(--screen-w) / var(--screen-h); background: #000; border-radius: calc(var(--radius) - var(--bezel));
     overflow: hidden; touch-action: none; cursor: default; outline: none;
     height: min(
       calc(100dvh - 2 * var(--gutter) - 2 * var(--pad-y) - 2 * var(--bezel)),
-      calc((100vw - 2 * var(--gutter) - var(--gap) - var(--panel) - 2 * var(--pad-x) - 2 * var(--bezel)) * 960 / 540)
+      calc((100vw - 2 * var(--gutter) - var(--gap) - var(--panel) - 2 * var(--pad-x) - 2 * var(--bezel)) * var(--screen-h) / var(--screen-w))
     );
   }
   #screen-box:focus-visible { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55); }
@@ -317,6 +319,7 @@
   }
   .seg button:hover { background: var(--hover); color: var(--ink); }
   .seg button[aria-pressed="true"] { background: var(--solid); color: var(--solid-ink); cursor: default; }
+  .seg[hidden] { display: none; }
   .seg button:focus-visible { outline-offset: 1px; border-radius: 999px; }
   .v { font: 500 13px/1.4 var(--mono); color: var(--ink); }
   .note { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
@@ -341,7 +344,7 @@
     #screen-box {
       height: min(
         calc(100dvh - 2 * var(--gutter) - 2 * var(--pad-y) - 2 * var(--bezel)),
-        calc((100vw - 2 * var(--gutter) - 2 * var(--pad-x) - 2 * var(--bezel)) * 960 / 540)
+        calc((100vw - 2 * var(--gutter) - 2 * var(--pad-x) - 2 * var(--bezel)) * var(--screen-h) / var(--screen-w))
       );
     }
     #panel { width: min(560px, 100%); align-self: auto; }
@@ -355,6 +358,10 @@
     #panel { padding: 0 8px; }
     h1 { font-size: 36px; }
     button.fab { display: flex; }
+  }
+  @media (max-width: 359px) {
+    .rows { column-gap: 12px; }
+    .seg button { padding: 6px 7px; }
   }
 
   /* Home-screen / pinned PWA: this device is the phone. No chrome, no
@@ -383,6 +390,12 @@
   html.phone #screen-box { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
   html.phone #screen { width: 100%; height: 100%; object-fit: fill; }
 </style>
+<script type="module" blocking="render">
+import { screenChoice } from "./screen.js";
+const { width, height } = screenChoice(new URLSearchParams(location.search));
+document.documentElement.style.setProperty("--screen-w", String(width));
+document.documentElement.style.setProperty("--screen-h", String(height));
+</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -485,6 +498,18 @@
           <button type="button" data-net="1" title="Internet on (default)">On</button>
           <button type="button" data-net="0" title="No internet in Android">Off</button>
         </div>
+        <span class="k" id="k-screen">Screen</span>
+        <div id="chip-screen" class="seg" role="group" aria-labelledby="k-screen">
+          <button type="button" data-screen="360x640" title="360×640 dp: 540×960 at 240 dpi, or 720×1280 at 320 dpi exact (default)">360×640</button>
+          <button type="button" data-screen="360x800" title="360×800 dp: 540×1200 at 240 dpi, or 720×1600 at 320 dpi exact">360×800</button>
+          <button type="button" data-screen="411x914" title="411×914 dp: 540×1200 at 210 dpi, or 1080×2400 at 420 dpi exact">411×914</button>
+        </div>
+        <span class="k" id="k-px">Pixels</span>
+        <div id="chip-px" class="seg" role="group" aria-labelledby="k-px">
+          <button type="button" data-px="scaled" title="Same size in dp at about 540 pixels wide, faster (default)">Scaled</button>
+          <button type="button" data-px="exact" title="The phone's real pixels and density, slower">Exact</button>
+        </div>
+        <span id="px-custom" class="v" hidden></span>
         <span class="k">Storage</span>
         <span id="chip-store" class="v">Checking…</span>
       </div>

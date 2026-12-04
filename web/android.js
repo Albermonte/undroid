@@ -12,8 +12,10 @@
 // boot), net=0 (no relay; default on), wayland=0, data=idb and nettest=
 // (tests), and autotap= and installapk= (tests, on localhost only).
 import { createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse } from "./sdk/web.mjs";
+import { screenChoice, screenQuery, describeScreenProbe, SCREEN_DEFAULT, PX_DEFAULT } from "./screen.js";
 
 const q = new URLSearchParams(location.search);
+const screenSize = screenChoice(q);
 const servedLocally = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 const localTestParam = (name) => (servedLocally && q.get(name)) || "";
 const t0 = performance.now();
@@ -334,7 +336,7 @@ function autotaps(vm) {
 		const [x, y, s] = m.slice(1).map(Number);
 		setTimeout(() => {
 			log(`autotap ${x},${y}`);
-			vm.evdev?.moveTo((x + 0.5) / 540, (y + 0.5) / 960);
+			vm.evdev?.moveTo((x + 0.5) / screenSize.width, (y + 0.5) / screenSize.height);
 			vm.evdev?.tabletButton(BTN_LEFT, true);
 			setTimeout(() => vm.evdev?.tabletButton(BTN_LEFT, false), 120);
 		}, s * 1000);
@@ -383,7 +385,7 @@ function attachWayland(vm, box, stage, kmsCanvas, onActive) {
 		const win = st.activeWin;
 		if (!win) return;
 		const el = win.element;
-		const w = el.offsetWidth || 540, h = el.offsetHeight || 960;
+		const w = el.offsetWidth || screenSize.width, h = el.offsetHeight || screenSize.height;
 		const bw = box.clientWidth || w, bh = box.clientHeight || h;
 		el.style.transform = `scale(${bw / w}, ${bh / h})`;
 	};
@@ -668,9 +670,26 @@ function wireChoiceChip(id, param, current, fallback) {
 		});
 	}
 }
+const canonical = new URL(location.href);
+for (const [param, value] of Object.entries(screenQuery(screenSize))) {
+	if (value === q.get(param)) continue;
+	if (value === null) canonical.searchParams.delete(param);
+	else canonical.searchParams.set(param, value);
+}
+if (canonical.href !== location.href) history.replaceState(history.state, "", canonical);
+const screenCanvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById("screen"));
+if (screenCanvas) [screenCanvas.width, screenCanvas.height] = [screenSize.width, screenSize.height];
 wireChoiceChip("chip-cpu", "cpus", guestCpus(), CPU_DEFAULT);
 wireChoiceChip("chip-mem", "mem", guestMem(), MEM_DEFAULT);
 wireChoiceChip("chip-net", "net", guestNet(), NET_DEFAULT);
+wireChoiceChip("chip-screen", "screen", screenSize.id, SCREEN_DEFAULT);
+wireChoiceChip("chip-px", "px", screenSize.exact ? "exact" : "scaled", PX_DEFAULT);
+if (screenSize.custom) {
+	document.getElementById("chip-px").hidden = true;
+	const pxCustom = document.getElementById("px-custom");
+	pxCustom.textContent = `${screenSize.width}×${screenSize.height} at ${screenSize.dpi} dpi, from the link`;
+	pxCustom.hidden = false;
+}
 
 async function main() {
 	const cpus = guestCpus(), mem = guestMem();
@@ -681,7 +700,7 @@ async function main() {
 		return ui.error("No WebGL 2", "Android's graphics run on WebGL 2, which this browser has turned off or does not have. Check that hardware acceleration is on.");
 	ui.stage("Preparing storage…", 3);
 	const useWayland = q.get("wayland") !== "0";
-	log(`isolated=${crossOriginIsolated} cpus=${cpus} mem=${mem}MiB net=${guestNet() === "1" ? "on" : "off"} wayland=${useWayland}`);
+	log(`isolated=${crossOriginIsolated} cpus=${cpus} mem=${mem}MiB net=${guestNet() === "1" ? "on" : "off"} screen=${screenSize.width}x${screenSize.height}@${screenSize.dpi} wayland=${useWayland}`);
 	const abs = (p) => new URL(p, location.href).href;
 	const img = await imageUrls();
 	if (!img.hosted) {
@@ -739,7 +758,7 @@ async function main() {
 		gl: true,
 		gpu: true,
 		shm: useWayland,
-		display: { width: 540, height: 960 },
+		display: { width: screenSize.width, height: screenSize.height },
 		...(relay ? { net: { kind: "net", backend: { kind: "wisp", servers: relay } } } : {}),
 		log: (m) => log(`kernel: ${m}`),
 	});
@@ -803,6 +822,8 @@ async function main() {
 		`end=$(($(cut -d. -f1 /proc/uptime) + ${PROBE_SECONDS})); ` +
 		`while [ "$(cut -d. -f1 /proc/uptime)" -lt "$end" ] && [ "$($P sys.boot_completed)" != 1 ]; do sleep 1; done; ` +
 		"$P | grep -E '^\\[(sys\\.boot_completed|init\\.svc\\.(zygote|system_server|surfaceflinger|bootanim))\\]:'";
+	const screenProbeCmd = "IPID=$(ps -o pid,args | awk '$2 == \"/system/bin/init\" && $3 == \"second_stage\" {print $1; exit}'); " +
+		"W=\"timeout 8 nsenter -t $IPID -m -p -u -r -w /system/bin/cmd window\"; $W size; $W density";
 	const watchBoot = async () => {
 		if (androidReady.done) return;
 		let text;
@@ -823,6 +844,9 @@ async function main() {
 		if (props["sys.boot_completed"] === "1") {
 			log("Android is ready (boot completed)");
 			markReady();
+			exec(screenProbeCmd, { timeout: 20_000 })
+				.then((r) => log(`screen: ${describeScreenProbe(r)}`))
+				.catch((e) => log(`screen: probe failed (${e?.message || e})`));
 			// nettest=1 (tests): Android's network report into the page's log
 			if (q.get("nettest")) setTimeout(() => exec("NET_LOG=6 /mnt/host/android-net.sh")
 				.then((r) => log(`nettest:\n${r.stdout}${r.stderr}`)), Number(q.get("nettest")) * 1000 || 20_000);
@@ -845,7 +869,7 @@ async function main() {
 	};
 	setTimeout(watchBoot, 8_000);
 	const wait = Number(q.get("wait") || 1800);
-	exec(`LOG_LINES=1 ANDROID_WAYLAND=${useWayland ? 1 : 0} /mnt/host/android-init.sh ${wait} > /tmp/init-report.txt 2>&1`)
+	exec(`LOG_LINES=1 ANDROID_WAYLAND=${useWayland ? 1 : 0} REDROID_DPI=${screenSize.dpi} /mnt/host/android-init.sh ${wait} > /tmp/init-report.txt 2>&1`)
 		.then((r) => log(`android-init.sh ended: exit ${r.exitCode}`)).catch((e) => log(`init: ${e}`));
 	vm.gl?.ready?.then((r) => log(`GL renderer: ${r}`)).catch((e) => log(`GL: ${e}`));
 }

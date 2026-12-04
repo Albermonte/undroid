@@ -41,6 +41,9 @@ Booting Android also needs the kernel and the system images. Those are built, an
 | --- | --- |
 | `cpus=2` or `cpus=4` | vCPUs. Default 4. |
 | `mem=1024` or `mem=2048` | guest RAM in MiB. Default 2048. |
+| `screen=360x640`, `360x800` or `411x914` | screen size in dp. Default 360x640. |
+| `px=exact` | the size's real pixels and density (720x1280 at 320, 720x1600 at 320, 1080x2400 at 420). Default scaled: 540 px wide at the density that keeps the size in dp. |
+| `screen=WxH@DPI` | any portrait screen, in pixels and dpi (width 240-1440, height 320-3200, 120-640 dpi) |
 | `net=0` | do not attach a network relay |
 | `wayland=0` | scan out through KMS instead of Wayland |
 | `idle=1` | draw the page and do not boot |
