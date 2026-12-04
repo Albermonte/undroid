@@ -23,7 +23,8 @@ docker run --rm -v unkernel-work:/src undroid-kernel-build bash -c \
 
 # apply our patches and build both kernels
 docker run --rm -v unkernel-work:/src -v "$PWD/patches:/p:ro" undroid-kernel-build bash -c \
-  'git -C vendor/src/linux-wasm-kernel am /p/kernel/*.patch && git apply /p/unkernel/*.patch &&
+  'git -C vendor/src/linux-wasm-kernel -c user.name=undroid -c user.email=undroid@localhost \
+     am /p/kernel/*.patch && git apply /p/unkernel/*.patch &&
    KW_SMP=0 kernel/build.sh kernel && kernel/build.sh android'
 ```
 
@@ -51,6 +52,11 @@ The patches:
 No new wasm imports in either kernel.
 
 ## Android 13 images
+
+The Android 13 graphics work put hwcomposer.unkernel, our composer module,
+in the vendor image, and its source is not in this repo. Graphics (step 4)
+and the Waydroid images below record that work; they cannot be rebuilt
+from here.
 
 - System: the arm64 GSI, `system.img` from
   `aosp_arm64-exp-TQ3A.230805.001.A3-10454027-66e107ed.zip` (sha256
@@ -123,28 +129,18 @@ binder, eBPF and SELinux from a plain Linux guest on the Android kernel.
 
 ## Graphics (step 4)
 
-```sh
-# vendor-gfx.img: the emulator vendor + Waydroid's graphics stack + our composer
-hwc/build.sh /src/android/hwc          # in the container (NDK r30 sysroot in /src/ndk)
-HWC=hwc/hwcomposer.unkernel.so docker/android-vendor.sh emu-vendor.img vendor-gfx.img waydroid-vendor.img
-# boot as above with --disk android/vendor-gfx.img:ro --gpu --display=540x960,
-# and {fb=/src/android/frame.ppm} in --input to save the screen
-```
-
 - Waydroid's LineageOS 20 arm64 vendor image
   (`lineage-20.0-20261022-MAINLINE-waydroid_arm64-vendor.zip`, sha256
   `89d5fb9a5c977adcc9fc7755483d3762c397b9c8579524f9d1df052b51c83fb3`, from
   ota.waydro.id) gives Mesa 26.0.8 (EGL/GLES; virgl, llvmpipe), LLVM 22,
   libdrm and the minigbm gralloc (allocator and mapper 4.0, gbm_mesa).
   `android-deps.py` lists what they need.
-- `hwc/hwcomposer_unkernel.c`: our HWC2 module (composer 2.1 to 2.4). One
+- hwcomposer.unkernel, our HWC2 module (composer 2.1 to 2.4): one
   display from the virtio-gpu connector; surfaceflinger composes everything
   with GLES (client composition); the client target is shown with KMS on
   /dev/dri/card0. virtio-gpu scans out only XRGB8888/ARGB8888 and
   surfaceflinger renders RGBA, so the module copies each frame with R and B
   swapped into one of two XRGB8888 dumb buffers. Vsync is a 60 Hz timer.
-  Built with Ubuntu's clang against the NDK's bionic sysroot and AOSP 13's
-  libhardware headers (`hwc/include`).
 - What it took on the Android side (android-vendor.sh): `ro.hardware.egl=mesa`,
   `ro.hardware.gralloc=minigbm`, `ro.hardware.hwcomposer=unkernel`,
   `gralloc.gbm.device=/dev/dri/card0` (Mesa's GBM falls back to kms_swrast
@@ -155,9 +151,8 @@ HWC=hwc/hwcomposer.unkernel.so docker/android-vendor.sh emu-vendor.img vendor-gf
 
 ## Home screen (2026-12-01)
 
-Android 13 boots to Launcher3 (`docs/android-home-screen.png`) on the SMP
-Android kernel, 4 CPUs, in about 5 minutes (Node in Docker on Colima,
-software rendering):
+Android 13 boots to Launcher3 on the SMP Android kernel, 4 CPUs, in about
+5 minutes (Node in Docker on Colima, software rendering):
 
 ```sh
 kernel/build.sh android-smp     # kw_defconfig + kw_smp.config + kw_android.config + kw_android_smp.config
@@ -254,7 +249,7 @@ the unused 32-bit trees (`android-strip32.sh`): system.img 1,744 MiB
 # images/vendor/waydroid_arm64); system.img and waydroid-vendor.img unzipped
 # into the volume's android/
 cd /src/android
-SYSTEM_IMG=system.img HWC=hwc/hwcomposer.unkernel.so /d/waydroid-vendor.sh waydroid-vendor.img vendor.img
+SYSTEM_IMG=system.img HWC=hwcomposer.unkernel.so /d/waydroid-vendor.sh waydroid-vendor.img vendor.img
 /d/android-strip32.sh system.img vendor.img
 truncate -s 4G data.img && mkfs.ext4 -q -L data -O ^metadata_csum data.img
 # boot: --disk android/system.img:ro --disk android/vendor.img:ro
@@ -502,8 +497,7 @@ whose Self-Check passes signature spoofing and both microG signatures. In
 Node (guest mode) the home screen is up about 180 s after the kernel
 starts.
 
-Open: the page's preview image (og.png) still shows LineageOS 20.
-Android 13 has not been booted on the SMP kernel since it gained cpuset v1.
+Open: Android 13 has not been booted on the SMP kernel since it gained cpuset v1.
 Running android-init.sh again after killing
 Android's init turns the stream back on, but Android does not come back:
 ART aborts in `GetDefaultBootImageLocation`.

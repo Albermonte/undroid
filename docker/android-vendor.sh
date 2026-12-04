@@ -92,8 +92,8 @@ if [ -n "$gfx" ]; then
 	ro.hardware.gralloc=minigbm
 	ro.vendor.hwcomposer.mode=client
 	ro.opengles.version=196608
-	# the composer module: hwcomposer.unkernel (hwc/, client composition
-	# shown on /dev/dri/card0 with KMS) when given, else the emulator's
+	# the composer module: hwcomposer.unkernel (client composition shown on
+	# /dev/dri/card0 with KMS) when given, else the emulator's
 	ro.hardware.hwcomposer=$hwc_name
 	ro.sf.lcd_density=240
 	# minigbm allocates on card0 (Mesa's GBM falls back to kms_swrast and
