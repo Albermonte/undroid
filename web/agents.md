@@ -4,7 +4,9 @@ Undroid runs Android 16 in a browser tab. The page gives agents tools to
 drive that Android: tap, type, take screenshots, read the UI tree, run a
 root shell, read logs and crashes, install APKs, restart or reset the
 phone, and save or restore checkpoints of `/data`. The tools run in the
-visitor's tab, against the phone in that tab, with no server involved.
+visitor's tab, against the phone in that tab, with no server involved. An
+agent with a shell on the same computer can also use `adb` (see
+"adb from the agent's computer").
 
 The tools are on by default. The "Agent tools" row in the page's settings
 panel turns them off for this browser and shows the last call. Every call
@@ -143,6 +145,45 @@ a memory snapshot, so a restore is a cold boot.
 
 A checkpoint file from someone else can hold their apps. When one is
 restored, the page removes any WebView it holds.
+
+## adb from the agent's computer
+
+An agent with a shell on the computer that runs the browser can use the
+real `adb` on this phone. That gives what the page's tools lack: `jdb`
+over `adb jdwp`, chrome://inspect for an app's WebView, Android Studio's
+debugger, and `adb push` and `pull`. It needs a helper from Undroid's
+source, which listens on 127.0.0.1 only.
+
+1. In a checkout of Undroid's source, run `pnpm bridge`. It prints a
+   pairing code such as `1234-5678`. The helper accepts pages from
+   undroid.run and the local dev server (`http://127.0.0.1:8788`); for a
+   page on another origin, add `--origin <the page's origin>`.
+2. Type the code into the Computer row of the page's settings panel
+   (`#computer-code`, then the Link button `#computer-link`), or ask the
+   person to. A code works once, and the helper prints a new one after
+   each pairing. After 5 wrong codes it prints a new one and refuses
+   every code for 30 s.
+3. Once `status().computer.link` is `linked`, run
+   `adb connect 127.0.0.1:<computer.adbPort>` (47556 by default). The
+   helper runs it by itself when it finds `adb`. `adb devices` then lists
+   `127.0.0.1:47556 device`, and `adb root` works.
+
+The browser keeps the pairing, so the page links again by itself after a
+reload while the helper runs. Forget in the Computer row ends the pairing
+and closes open adb connections.
+
+`status().computer` has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `link` | `off`: not paired. `linking`. `linked`. `no-helper`: paired, but the helper is not running. `permission`: Chrome waits for the person to allow this site to reach the local network. `denied`: they blocked it in the site settings. `busy`: another tab is linked to the helper. `forgotten`: the helper no longer knows this browser, so pair again. `lost`: the link dropped. |
+| `adbPort` | The port for `adb connect 127.0.0.1:<adbPort>`, or `null`. |
+| `internet` | `computer` when Android's internet goes through the helper, `site` when it goes through the site's relay. |
+| `relayDropped` | `true` when the helper's relay went away while Android used it. Android has no internet until `reboot()`. |
+
+When the page links before Android boots, Android's internet goes through
+the helper too. The helper refuses this computer's own addresses, its LAN
+and the private ranges.
 
 ## Errors
 
