@@ -30,6 +30,11 @@ WV_TRUSTED=$A/data/misc/undroid-webview.path
 wv_path() { $CH /system/bin/cmd package path $WV 2>/dev/null; }
 wv_system() { $CH /system/bin/cmd package list packages -s $WV 2>/dev/null | grep -qx "package:$WV"; }
 wv_before=$(wv_path)
+# Each install gets a new code path, so this list tells which package it was
+if listed=$(mktemp); then
+	trap 'rm -f "$listed"' EXIT
+	$CH /system/bin/cmd package list packages -f > "$listed" 2>/dev/null || : > "$listed"
+fi
 
 case "$f" in
 *.apk)
@@ -91,6 +96,14 @@ case "$out" in *Success*)
 			echo "Failure [$msg]"
 			exit 1
 		fi
+	fi
+	# Android skips the install-time dexopt of debuggable apps, so ART would
+	# verify every class at each start (seconds under emulation). No-op for an
+	# app the install already compiled.
+	if [ -s "$listed" ]; then
+		for p in $($CH /system/bin/cmd package list packages -f 2>/dev/null | grep -vxFf "$listed" | sed 's/.*=//'); do
+			$CH /system/bin/cmd package compile -m verify "$p" > /dev/null 2>&1
+		done
 	fi
 	;;
 esac

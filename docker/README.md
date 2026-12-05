@@ -344,8 +344,13 @@ A boot reads about 700 MB from the disks (the page's `blk=` stat).
 Drop .apk files on the page (or use its "Install APK…" button): each is
 copied into Android's /data/local/tmp in 8 MB pieces and installed with
 `cmd package install -r -g` (`android-install.sh`); the result shows on the
-screen. Only APKs with arm64-v8a native code (or none) install: kwemu runs
-64-bit ARM only. The app passes file drops to the page
+screen. Android skips the install-time dexopt of a debuggable app, so the
+script then runs `cmd package compile -m verify` on the installed package
+(a no-op when the install compiled it). Without it ART verifies every class
+at each start: a debug build of a 37 MB wallet app (Capacitor) took 9.9 s to
+its first frame, 7.1 s after verify (1.8 s of compiling, once). Only APKs
+with arm64-v8a native code (or none) install: kwemu runs 64-bit ARM only.
+The app passes file drops to the page
 (`disable_drag_drop_handler`). Test hook, on a dev server started with
 `UNDROID_TEST_HOOKS=1`, for APKs that server serves: `installapk=URL@S`
 (F-Droid, 12 MB: copied and installed in about 1.3 s).
