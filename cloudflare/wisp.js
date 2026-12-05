@@ -16,6 +16,8 @@
 // have only 6 outbound sockets open at once (free plan); more wait for one to
 // close.
 
+import { blockedIp, parseIp } from "./ip.js";
+
 const T_CONNECT = 1, T_DATA = 2, T_CONTINUE = 3, T_CLOSE = 4;
 const R_NORMAL = 0x02, R_NETWORK = 0x03, R_INVALID = 0x41, R_UNREACHABLE = 0x42, R_TIMEOUT = 0x43, R_BLOCKED = 0x48, R_THROTTLED = 0x49;
 const S_TCP = 0x01;
@@ -40,19 +42,12 @@ function packet(type, id, payload) {
 }
 const u32 = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n, true); return b; };
 
-/** Addresses this relay must not reach: private, loopback, link-local, CGNAT, multicast, reserved. */
+/** Addresses this relay must not reach: private, loopback, link-local, CGNAT, multicast, reserved, in any spelling. */
 export function blockedHost(host) {
-	const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+	const h = host.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
 	if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")) return true;
-	const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
-	if (m) {
-		const [a, b] = [Number(m[1]), Number(m[2])];
-		return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b < 128) ||
-			(a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) ||
-			(a === 198 && (b === 18 || b === 19));
-	}
-	if (h.includes(":")) return h === "::" || h === "::1" || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || /^ff/.test(h) || h.startsWith("::ffff:");
-	return false;
+	const ip = parseIp(h);
+	return ip ? blockedIp(ip) : false;
 }
 
 /**
@@ -60,7 +55,7 @@ export function blockedHost(host) {
  * for message, close and error). `connect({ hostname, port })` opens a TCP
  * socket shaped like Cloudflare's: opened, readable, writable, close().
  */
-export function wispSession(ws, connect) {
+export function wispSession(ws, connect, { maxStreams = 4 * MAX_STREAMS, sessionBytes = SESSION_BYTES } = {}) {
 	const streams = new Map();
 	let bytes = 0;
 	let closed = false;
@@ -70,7 +65,7 @@ export function wispSession(ws, connect) {
 	};
 	const count = (n) => {
 		bytes += n;
-		if (bytes > SESSION_BYTES && !closed) {
+		if (bytes > sessionBytes && !closed) {
 			for (const id of streams.keys()) send(packet(T_CLOSE, id, Uint8Array.of(R_THROTTLED)));
 			closed = true;
 			try { ws.close(1008, "traffic limit"); } catch {}
@@ -124,7 +119,7 @@ export function wispSession(ws, connect) {
 		const host = new TextDecoder().decode(data.subarray(8));
 		if (kind !== S_TCP) return send(packet(T_CLOSE, id, Uint8Array.of(R_INVALID)));
 		if (!host || port === 0 || BLOCKED_PORTS.has(port) || blockedHost(host)) return send(packet(T_CLOSE, id, Uint8Array.of(R_BLOCKED)));
-		if (streams.size >= 4 * MAX_STREAMS) return send(packet(T_CLOSE, id, Uint8Array.of(R_THROTTLED)));
+		if (streams.size >= maxStreams) return send(packet(T_CLOSE, id, Uint8Array.of(R_THROTTLED)));
 		const st = { socket: null, chain: null, written: 0, pending: 0 };
 		streams.set(id, st);
 		let socket;
@@ -138,6 +133,7 @@ export function wispSession(ws, connect) {
 		const opened = Promise.race([socket.opened, timeout]);
 		const writer = socket.writable.getWriter();
 		st.chain = opened.then(() => {});
+		st.chain.catch(() => {});
 		opened.then(async () => {
 			// socket -> page
 			const reader = socket.readable.getReader();

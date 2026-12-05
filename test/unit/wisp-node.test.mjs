@@ -4,9 +4,10 @@ import { createServer as httpServer } from "node:http";
 import { createServer as tcpServer } from "node:net";
 import { once } from "node:events";
 import { attachWisp, nodeConnect } from "../../scripts/wisp-node.mjs";
+import { wispSession } from "../../cloudflare/wisp.js";
 
 const T_CONNECT = 1, T_CONTINUE = 3, T_CLOSE = 4;
-const R_BLOCKED = 0x48;
+const R_UNREACHABLE = 0x42, R_BLOCKED = 0x48, R_THROTTLED = 0x49;
 
 async function relay(t) {
 	const server = httpServer((_, res) => res.end());
@@ -55,6 +56,87 @@ test("relay: blocks a CONNECT to loopback", async (t) => {
 	ws.send(Uint8Array.of(T_CONNECT, 9, 0, 0, 0, 1, 80, 0, ...host8));
 	await until(() => got.some((p) => p[0] === T_CLOSE));
 	assert.deepEqual([...got.find((p) => p[0] === T_CLOSE)], [T_CLOSE, 9, 0, 0, 0, R_BLOCKED]);
+	ws.close();
+});
+
+test("relay: answers a CONNECT to a name that does not resolve with CLOSE, and keeps serving", async (t) => {
+	const host = await relay(t);
+	const { ws, got } = await open(`ws://${host}/wisp/`, `http://${host}`);
+	const name = new TextEncoder().encode("no-such-host.invalid");
+	ws.send(Uint8Array.of(T_CONNECT, 5, 0, 0, 0, 1, 187, 1, ...name));
+	for (let i = 0; i < 50 && !got.some((p) => p[0] === T_CLOSE); i++) await new Promise((r) => setTimeout(r, 100));
+	assert.deepEqual([...got.find((p) => p[0] === T_CLOSE)], [T_CLOSE, 5, 0, 0, 0, R_UNREACHABLE]);
+	await new Promise((r) => setTimeout(r, 50));
+	const again = await open(`ws://${host}/wisp/`, `http://${host}`);
+	assert.ok(again.ok);
+	again.ws.close();
+	ws.close();
+});
+
+async function countingServer(t) {
+	let count = 0;
+	const listener = tcpServer((s) => { count++; s.end(); });
+	listener.listen(0, "127.0.0.1");
+	await once(listener, "listening");
+	t.after(() => listener.close());
+	const { port } = /** @type {import("node:net").AddressInfo} */ (listener.address());
+	return { port, count: () => count };
+}
+
+test("nodeConnect never dials a non-canonical loopback literal", async (t) => {
+	const { port, count } = await countingServer(t);
+	for (const hostname of ["0:0:0:0:0:ffff:7f00:1", "127.1", "[::ffff:127.0.0.1]"]) {
+		const c = nodeConnect({ hostname, port });
+		await assert.rejects(c.opened, /blocked address/, hostname);
+		c.close();
+	}
+	await new Promise((r) => setTimeout(r, 50));
+	assert.equal(count(), 0);
+});
+
+test("nodeConnect applies an extra check after DNS", async (t) => {
+	const { port, count } = await countingServer(t);
+	const seen = [];
+	const blocked = (a) => { seen.push(a); return a === "127.0.0.1" || a === "::1"; };
+	const c = nodeConnect({ hostname: "localhost", port }, { blocked });
+	await assert.rejects(c.opened, /blocked address/);
+	c.close();
+	await new Promise((r) => setTimeout(r, 50));
+	assert.equal(count(), 0);
+	assert.ok(seen.includes("localhost"));
+});
+
+test("nodeConnect checks the address it reached", async (t) => {
+	const { port, count } = await countingServer(t);
+	const seen = [];
+	const c = nodeConnect({ hostname: "127.0.0.1", port }, { blocked: (a) => { seen.push(a); return seen.length > 1; } });
+	await assert.rejects(c.opened, /blocked address/);
+	c.close();
+	assert.deepEqual(seen, ["127.0.0.1", "127.0.0.1"]);
+	await until(() => count() === 1);
+});
+
+function fakeWs() {
+	const target = new EventTarget();
+	const sent = [];
+	return {
+		sent,
+		send: (b) => sent.push(new Uint8Array(b)),
+		close: () => target.dispatchEvent(new Event("close")),
+		addEventListener: (type, fn) => target.addEventListener(type, fn),
+		deliver: (bytes) => target.dispatchEvent(Object.assign(new Event("message"), { data: bytes.buffer })),
+	};
+}
+
+test("wispSession takes its limits as options", async () => {
+	const ws = fakeWs();
+	const pending = () => ({ opened: new Promise(() => {}), readable: new ReadableStream(), writable: new WritableStream(), close() {} });
+	wispSession(ws, pending, { maxStreams: 1 });
+	const host = new TextEncoder().encode("example.com");
+	ws.deliver(Uint8Array.of(T_CONNECT, 1, 0, 0, 0, 1, 80, 0, ...host));
+	ws.deliver(Uint8Array.of(T_CONNECT, 2, 0, 0, 0, 1, 80, 0, ...host));
+	await until(() => ws.sent.some((p) => p[0] === T_CLOSE));
+	assert.deepEqual([...ws.sent.find((p) => p[0] === T_CLOSE)], [T_CLOSE, 2, 0, 0, 0, R_THROTTLED]);
 	ws.close();
 });
 

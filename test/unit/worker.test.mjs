@@ -10,6 +10,7 @@ const T_CONNECT = 1, T_DATA = 2, T_CONTINUE = 3, T_CLOSE = 4;
 const R_NORMAL = 0x02, R_INVALID = 0x41, R_BLOCKED = 0x48;
 const source = readFileSync(new URL("../../cloudflare/worker.js", import.meta.url), "utf8");
 const wispSource = readFileSync(new URL("../../cloudflare/wisp.js", import.meta.url), "utf8");
+const ipSource = readFileSync(new URL("../../cloudflare/ip.js", import.meta.url), "utf8");
 const flush = () => new Promise((r) => setTimeout(r, 10));
 
 class FakeSocket {
@@ -83,6 +84,7 @@ async function load() {
 	const mod = new vm.SourceTextModule(source, { context });
 	await mod.link((specifier) => {
 		if (specifier === "./wisp.js") return new vm.SourceTextModule(wispSource, { context });
+		if (specifier === "./ip.js") return new vm.SourceTextModule(ipSource, { context });
 		if (specifier !== "cloudflare:sockets") throw new Error(`unexpected import ${specifier}`);
 		return new vm.SyntheticModule(["connect"], function () { this.setExport("connect", connect); }, { context });
 	});

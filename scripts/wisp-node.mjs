@@ -1,31 +1,41 @@
 // SPDX-License-Identifier: MIT
 import { lookup as dnsLookup } from "node:dns";
-import { connect as netConnect } from "node:net";
+import { connect as netConnect, Socket } from "node:net";
 import { Duplex } from "node:stream";
 import { WebSocketServer } from "ws";
 import { blockedHost, wispSession } from "../cloudflare/wisp.js";
+import { parseIp } from "../cloudflare/ip.js";
 
-function publicLookup(hostname, options, callback) {
-	dnsLookup(hostname, options, (err, address, family) => {
+function publicLookup(blocked) {
+	return (hostname, options, callback) => dnsLookup(hostname, options, (err, address, family) => {
 		if (err) return callback(err, address, family);
 		const all = Array.isArray(address) ? address : [{ address, family }];
-		const open = all.filter((a) => !blockedHost(a.address));
+		const open = all.filter((a) => !blocked(a.address));
 		if (!open.length) return callback(Object.assign(new Error(`${hostname} resolves to a blocked address`), { code: "EACCES" }), address, family);
 		if (Array.isArray(address)) return callback(null, open);
 		return callback(null, open[0].address, open[0].family);
 	});
 }
 
-/** Cloudflare's connect() on node:net, for wispSession: never reaches an address blockedHost refuses, also after DNS. */
-export function nodeConnect({ hostname, port }) {
-	const socket = netConnect({ host: hostname, port, lookup: publicLookup });
+/**
+ * Cloudflare's connect() on node:net, for wispSession: never reaches an address
+ * `blocked` refuses, checked on the name, on each DNS answer and on the peer.
+ */
+export function nodeConnect({ hostname, port }, { blocked = blockedHost } = {}) {
+	const refused = blocked(hostname);
+	const literal = parseIp(hostname);
+	const host = literal ? hostname.replace(/^\[|\]$/g, "") : hostname;
+	const socket = refused ? new Socket() : netConnect({ host, port, lookup: publicLookup(blocked) });
 	const opened = new Promise((resolve, reject) => {
-		if (blockedHost(hostname)) {
-			socket.destroy();
+		if (refused) {
 			reject(new Error(`${hostname} is a blocked address`));
 			return;
 		}
-		socket.once("connect", resolve);
+		socket.once("connect", () => {
+			if (!blocked(socket.remoteAddress ?? "")) return resolve(undefined);
+			socket.destroy();
+			reject(new Error(`${hostname} reached a blocked address`));
+		});
 		socket.once("error", reject);
 	});
 	opened.catch(() => {});
