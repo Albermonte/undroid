@@ -1,8 +1,9 @@
+#!/usr/bin/env node
 // SPDX-License-Identifier: MIT
 // Undroid's computer link: real adb into Undroid, and Android's internet
 // through this computer. Run it, then enter its code in the page's
 // Computer row.
-//   pnpm bridge [--port N] [--adb-port N] [--origin URL]... [--block CIDR]...
+//   npx @undroid-run/bridge [--port N] [--adb-port N] [--origin URL]... [--block CIDR]...
 //               [--state FILE] [--adb PATH | --no-adb] [--forget-all]
 import { accessSync, constants } from "node:fs";
 import { connect } from "node:net";

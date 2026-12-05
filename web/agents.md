@@ -151,11 +151,11 @@ restored, the page removes any WebView it holds.
 An agent with a shell on the computer that runs the browser can use the
 real `adb` on this phone. That gives what the page's tools lack: `jdb`
 over `adb jdwp`, chrome://inspect for an app's WebView, Android Studio's
-debugger, and `adb push` and `pull`. It needs a helper from Undroid's
-source, which listens on 127.0.0.1 only.
+debugger, and `adb push` and `pull`. It needs a small helper, the npm
+package `@undroid-run/bridge`, which listens on 127.0.0.1 only.
 
-1. In a checkout of Undroid's source, run `pnpm bridge`. It prints a
-   pairing code such as `1234-5678`. The helper accepts pages from
+1. Run `npx @undroid-run/bridge` (Node 22.12 or later). It prints a pairing
+   code such as `1234-5678`. The helper accepts pages from
    undroid.run and the local dev server (`http://127.0.0.1:8788`); for a
    page on another origin, add `--origin <the page's origin>`.
 2. Type the code into the Computer row of the page's settings panel

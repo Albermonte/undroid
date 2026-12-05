@@ -13,3 +13,10 @@ Before the first deploy, set the Worker secret `WISP_SECRET` to a random value. 
 ```sh
 openssl rand -base64 32 | pnpm wrangler secret put WISP_SECRET
 ```
+
+The adb helper ships to npm as `@undroid-run/bridge`, so visitors run `npx @undroid-run/bridge` instead of cloning this repo. Publishing needs an npm account in the `undroid-run` organization. `pnpm run bridge:pack` copies the helper's files, with `packages/bridge/package.json` and its README, into `.build/bridge`. Raise the version in that `package.json`, then publish:
+
+```sh
+pnpm run bridge:pack
+npm publish .build/bridge
+```

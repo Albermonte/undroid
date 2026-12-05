@@ -701,13 +701,14 @@ with a Google account.
 
 ## Debugging with adb (2026-12-04)
 
-`pnpm bridge` starts a helper on this computer (`scripts/bridge.mjs`,
-listening on 127.0.0.1 only) and prints a pairing code. Type the code into
+`npx @undroid-run/bridge` starts a helper on this computer (`scripts/bridge.mjs`,
+listening on 127.0.0.1 only; `pnpm bridge` runs the same file in this repo)
+and prints a pairing code. Type the code into
 the page's Computer row. The helper then runs `adb connect 127.0.0.1:47556`,
 and the phone shows up in adb:
 
 ```sh
-$ pnpm bridge
+$ npx @undroid-run/bridge
 Undroid bridge on 127.0.0.1:47555. Pairing code: 1234-5678
 $ adb devices
 127.0.0.1:47556	device
