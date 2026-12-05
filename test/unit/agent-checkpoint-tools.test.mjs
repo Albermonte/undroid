@@ -143,6 +143,7 @@ function setup({ phase = "ready", quota = { usage: 0, quota: 100 * GIB4 }, usedK
 		machine: () => ({ cpus: 4, mem: 2048, net: true, storage: "opfs" }),
 		agentEnabled: () => true,
 		quota: async () => quota,
+		computer: () => ({ kind: "off", internet: "site", relayDropped: false }),
 		evdev: () => undefined,
 		sleep: async () => {},
 		capture: async () => ({}),

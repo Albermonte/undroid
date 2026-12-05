@@ -34,6 +34,7 @@ function setup({ phase = "ready", results = [], bound = true, evdev = undefined,
 		machine: () => ({ cpus: 4, mem: 2048, net: "1", storage: bound ? "opfs" : null }),
 		agentEnabled: () => true,
 		quota: async () => ({ usage: 1, quota: 2 }),
+		computer: () => ({ kind: "off", internet: "site", relayDropped: false }),
 		evdev: () => evdev,
 		sleep: async () => {},
 		capture: async (o) => ({ image: "data:image/png;base64,", width: 10, height: 20, scale: 1, o }),
@@ -107,7 +108,16 @@ test("status works in every phase, including idle and locked, before exec is bou
 		assert.equal(s.agentTools, true);
 		assert.deepEqual(s.storageQuota, { usage: 1, quota: 2 });
 		for (const key of ["bootId", "bootSecs", "lastError", "mem", "net", "storage"]) assert.ok(key in s, key);
+		assert.deepEqual(s.computer, { link: "off", adbPort: null, internet: "site", relayDropped: false });
 	}
+});
+
+test("status reports the computer link and the adb port to connect to", async () => {
+	const { registry } = setup({
+		extra: { computer: () => ({ kind: "linked", adbPort: 47556, internet: "computer", relayDropped: false }) },
+	});
+	const s = await registry.call("status");
+	assert.deepEqual(s.computer, { link: "linked", adbPort: 47556, internet: "computer", relayDropped: false });
 });
 
 test("wait_ready returns status once ready, and status with phase booting after its timeout", async (t) => {

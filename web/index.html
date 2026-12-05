@@ -331,6 +331,10 @@
   .seg button:focus-visible { outline-offset: 1px; border-radius: 999px; }
   .v { font: 500 13px/1.4 var(--mono); color: var(--ink); }
   .agent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+  .computer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+  .computer .v { flex: 1 1 100%; overflow-wrap: anywhere; }
+  .computer-pair { display: flex; gap: 6px; flex: 1 1 240px; min-width: 0; }
+  .computer-pair[hidden] { display: none; }
   .note { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
   .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
   button.ghost, button.solid {
@@ -558,6 +562,17 @@
             <button type="button" data-agent="off" title="Agent tools are off in this browser">Off</button>
           </div>
           <span id="agent-last" class="v" aria-live="polite"></span>
+        </div>
+        <span class="k" id="k-computer">Computer</span>
+        <div id="computer" class="computer" role="group" aria-labelledby="k-computer">
+          <span id="computer-status" class="v" aria-live="polite"></span>
+          <form id="computer-pair" class="computer-pair" hidden>
+            <input id="computer-code" class="field" type="text" inputmode="numeric" maxlength="24" placeholder="Code from pnpm bridge" aria-label="Pairing code from pnpm bridge" autocomplete="off" spellcheck="false">
+            <button id="computer-link" class="ghost" type="submit">Link</button>
+          </form>
+          <button id="computer-retry" class="ghost" type="button" hidden>Retry</button>
+          <button id="computer-reboot" class="ghost" type="button" hidden title="Reload the page and boot again; apps and data are kept">Reboot</button>
+          <button id="computer-forget" class="ghost" type="button" hidden title="This browser and the helper forget each other">Forget</button>
         </div>
         <span class="k" id="k-device">Device</span>
         <div class="acts" role="group" aria-labelledby="k-device">

@@ -47,6 +47,7 @@ const pageText = [
 const pageBin = [
 	"android.js",
 	"agent",
+	"computer",
 	"screen.js",
 	"screen-page.js",
 	"sw.js",

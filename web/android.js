@@ -27,6 +27,8 @@ import { openStore } from "./agent/checkpoint-store.js";
 import { readHeader } from "./agent/checkpoint-file.js";
 import { createInstaller } from "./agent/install.js";
 import { mountAgentUi } from "./agent/ui.js";
+import { createComputerLink } from "./computer/link.js";
+import { localNetworkPermission, mountComputerUi } from "./computer/ui.js";
 
 const q = new URLSearchParams(location.search);
 const screenSize = screenChoice(q);
@@ -131,7 +133,7 @@ addEventListener("error", (e) => log(`error: ${e.message}`));
 addEventListener("unhandledrejection", (e) => log(`error: ${e.reason?.stack || e.reason}`));
 
 const SCRIPTS = ["android-chroot.sh", "android-init.sh", "android-boot.sh", "android-hwc.sh", "android-gfx.sh", "android-vintf.sh", "android-crash.sh",
-	"android-net.sh", "android-timeline.sh", "android-install.sh", "android-webview.sh", "android-kernel-config.gz",
+	"android-net.sh", "android-timeline.sh", "android-install.sh", "android-verify-watch.sh", "android-webview.sh", "android-kernel-config.gz",
 	"install-webview.apk.gz"];
 // kwinput.touch=1: the tablet is a touchscreen (BTN_TOUCH, INPUT_PROP_DIRECT)
 const CMDLINE = "console=hvc0 rdinit=/init kw.user=root printk.devkmsg=on log_buf_len=16M " +
@@ -791,8 +793,18 @@ const registry = createRegistry({
 		};
 	},
 });
+let renderComputer;
+const computer = createComputerLink({
+	WebSocket,
+	WebSocketStream: /** @type {any} */ (globalThis).WebSocketStream,
+	storage: local,
+	permission: localNetworkPermission,
+	loopbackPage: servedLocally,
+	log,
+	onChange: (s) => renderComputer?.(s),
+});
 defineTools(registry, {
-	exec: (cmd, opts) => (boundExec ? boundExec(cmd, opts) : Promise.reject(new AgentError("NOT_READY", "Android has not started yet"))),
+	exec:(cmd, opts) => (boundExec ? boundExec(cmd, opts) : Promise.reject(new AgentError("NOT_READY", "Android has not started yet"))),
 	queue: createQueue(),
 	jobs,
 	readiness,
@@ -804,7 +816,8 @@ defineTools(registry, {
 		const e = await navigator.storage?.estimate?.();
 		return e ? { usage: e.usage ?? 0, quota: e.quota ?? 0 } : null;
 	},
-	evdev: () => boundVm?.evdev,
+	computer: () => computer.state(),
+	evdev:() => boundVm?.evdev,
 	sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 	capture: (o) => (boundCapture ? boundCapture(o) : Promise.reject(new AgentError("NOT_READY", "the screen is not there yet"))),
 	gate,
@@ -825,6 +838,20 @@ defineTools(registry, {
 });
 exposeWindow(window, registry, VERSION);
 const agentUi = mountAgentUi({ registry, jobs, readiness, store, stage: stageUpload, say: (text, sticky) => toast(text, sticky, "page") });
+const computerRoot = document.getElementById("computer");
+if (computerRoot) {
+	renderComputer = mountComputerUi({
+		link: computer,
+		root: computerRoot,
+		reboot: () => {
+			const b = /** @type {HTMLButtonElement | null} */ (document.getElementById("dev-reboot"));
+			if (b && !b.disabled) b.click();
+			else location.reload();
+		},
+	});
+}
+renderComputer?.(computer.state());
+const linkComputer = () => computer.atBoot({ timeoutMs: 1500 });
 let webMcp = null;
 function syncWebMcp() {
 	webMcp?.abort();
@@ -922,6 +949,7 @@ async function main() {
 		ui.error("Already open in another tab", "Android is running in another tab or window of this site. Close it, then reload this page.");
 		return;
 	}
+	const computerWisp = linkComputer();
 	lockHeld = true;
 	const backend = await dataBackend();
 	storageBackend = backend;
@@ -956,7 +984,11 @@ async function main() {
 	const wss = location.protocol === "https:" ? "wss" : "ws";
 	const wispTok = /** @type {HTMLMetaElement | null} */ (document.querySelector("meta[name=undroid-wisp]"))?.content;
 	const hostedWisp = `${wss}://${location.host}/wisp/${wispTok ? `?t=${encodeURIComponent(wispTok)}` : ""}`;
-	const relay = guestNet() === "0" ? null : hostedWisp;
+	const viaComputer = await computerWisp;
+	const relay = guestNet() === "0" ? null : viaComputer ?? hostedWisp;
+	const throughComputer = relay !== null && relay === viaComputer;
+	computer.setInternet(throughComputer ? "computer" : "site");
+	if (throughComputer) log("network: Android's internet goes through this computer's helper");
 	// Install works from the start: files picked or dropped early wait for
 	// Android, with a message on the screen
 	const installApks = wireApkInstall(installer);
@@ -992,6 +1024,7 @@ async function main() {
 		log: (m) => log(`kernel: ${m}`),
 	});
 	readiness.set("kernel");
+	computer.attachVm(vm.vsock);
 	log(`booted (transport ${vm.transport})`);
 	ui.stage("Starting the Linux kernel…", 14);
 	const box = document.getElementById("screen-box");
@@ -1118,8 +1151,10 @@ async function main() {
 }
 
 // idle=1: draw the page and do not boot
-if (q.get("idle") === "1") log("idle: not booting");
-else main().catch((e) => {
+if (q.get("idle") === "1") {
+	log("idle: not booting");
+	void linkComputer();
+} else main().catch((e) => {
 	log(`error: ${e?.stack || e}`);
 	ui.error("Android could not start", String(e?.message || e));
 });

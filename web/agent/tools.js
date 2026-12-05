@@ -112,6 +112,7 @@ async function statusOf(deps) {
 	const r = deps.readiness;
 	const m = deps.machine();
 	const { width, height, dpi, exact } = deps.screen;
+	const link = deps.computer();
 	return {
 		phase: r.phase,
 		bootId: r.bootId,
@@ -124,6 +125,7 @@ async function statusOf(deps) {
 		storage: m.storage,
 		agentTools: deps.agentEnabled(),
 		storageQuota: await deps.quota().catch(() => null),
+		computer: { link: link.kind, adbPort: link.adbPort ?? null, internet: link.internet, relayDropped: Boolean(link.relayDropped) },
 	};
 }
 
@@ -131,7 +133,7 @@ export function defineTools(registry, deps) {
 	registry.define({
 		name: "status",
 		description:
-			"The phone's state: phase (idle, loading, kernel, booting, ready, restarting, error, locked), boot id, boot time, screen size in Android pixels, CPUs, memory, network, storage backend, last error and browser storage quota. Works in every phase.",
+			"The phone's state: phase (idle, loading, kernel, booting, ready, restarting, error, locked), boot id, boot time, screen size in Android pixels, CPUs, memory, network, storage backend, last error, browser storage quota, and the link to this computer's adb helper (computer.link, computer.adbPort for adb connect 127.0.0.1:<adbPort>, computer.internet). Works in every phase.",
 		inputSchema: schema({}),
 		needs: "any",
 		readOnly: true,

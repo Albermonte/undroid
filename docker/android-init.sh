@@ -73,11 +73,14 @@ if [ -f $A/vendor/etc/init/redroid.common.rc ]; then
 		[ -c "$e" ] && chown 0:1004 "$e" && chmod 0660 "$e"
 	done
 	# slow emulated hardware: the framework scales its watchdog and ANR
-	# timeouts by ro.hw_timeout_multiplier (as Cuttlefish and the emulator do)
+	# timeouts by ro.hw_timeout_multiplier (as Cuttlefish and the emulator do).
+	# adbd listens on vsock only: with no listen address it also opens
+	# tcp:5555, which every app could use (ro.adb.secure=0)
 	VP=$A/vendor/build.prop
 	if ! grep -q '^ro.hw_timeout_multiplier=' $VP; then
 		{ cat $VP; printf '%s\n' ro.hw_timeout_multiplier=10 ro.zygote.disable_gl_preload=1 \
-			service.sf.prime_shader_cache=0 ro.surface_flinger.supports_background_blur=0; } > /tmp/vendor-build.prop
+			service.sf.prime_shader_cache=0 ro.surface_flinger.supports_background_blur=0 \
+			service.adb.listen_addrs=vsock:5555; } > /tmp/vendor-build.prop
 		mount --bind /tmp/vendor-build.prop $VP
 	fi
 	# The screen: with a client on /ipc/hwcomposer.sock, redroid's composer
@@ -231,7 +234,8 @@ fi
 # The 32-bit strip removed programs init still names (mediaserver, drmserver,
 # the Waydroid composer and camera HALs). init restarts a missing program for
 # the whole boot. APEX bins live under /apex, empty until init mounts it, so
-# only /system and /vendor are checked.
+# only /system and /vendor are checked. A stub keeps `updatable`: init lets an
+# APEX replace only an updatable service (adbd lives in com.android.adbd).
 n=0
 for rc in $A/system/etc/init/*.rc $A/system/etc/init/hw/*.rc; do
 	[ -f "$rc" ] || continue
@@ -252,7 +256,7 @@ for rc in $A/system/etc/init/*.rc $A/system/etc/init/hw/*.rc; do
 			print
 			next
 		}
-		skip && /^[ \t]/ { next }
+		skip && /^[ \t]/ { if ($1 == "updatable") print "    updatable"; next }
 		{ skip = 0; print }
 	' "$rc" > "$out"
 	if ! cmp -s "$rc" "$out"; then
@@ -326,6 +330,7 @@ unshare -p -f -m -u sh -c "{ [ -w /proc/sys/kernel/osrelease ] && echo $RELEASE 
 	export PATH=/system/bin INIT_STARTED_AT=$(date +%s)000000000 &&
 	exec /system/bin/init ${INIT_STAGE:-selinux_setup}" </dev/null >/tmp/init.out 2>&1 &
 INIT=$!
+/mnt/host/android-verify-watch.sh </dev/null >/tmp/verify-watch.log 2>&1 &
 i=0
 while [ $i -lt $WAIT ] && kill -0 $INIT 2>/dev/null; do sleep 5; i=$((i + 5)); done
 kill -0 $INIT 2>/dev/null && echo "=== init still running after ${i}s" || echo "=== init exited after ${i}s"

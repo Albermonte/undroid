@@ -11,6 +11,7 @@
   },
   "scripts": {
     "dev": "node scripts/serve.mjs",
+    "bridge": "node scripts/bridge.mjs",
     "fetch-alpine": "node scripts/fetch-alpine.mjs",
     "build": "node scripts/build-site.mjs",
     "build:ci": "pnpm run fetch-alpine && pnpm run fetch-images && pnpm run build",

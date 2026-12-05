@@ -698,3 +698,44 @@ mtalk.google.com:5228. Boots from three pre-boots made different serials
 (`008741A5A5B3C6C4`, `008741C3A5F2E4C4`, `008741D5A1E2E4B7`). Not tested
 yet: check-in and push through the browser's Wisp relay, and signing in
 with a Google account.
+
+## Debugging with adb (2026-12-04)
+
+`pnpm bridge` starts a helper on this computer (`scripts/bridge.mjs`,
+listening on 127.0.0.1 only) and prints a pairing code. Type the code into
+the page's Computer row. The helper then runs `adb connect 127.0.0.1:47556`,
+and the phone shows up in adb:
+
+```sh
+$ pnpm bridge
+Undroid bridge on 127.0.0.1:47555. Pairing code: 1234-5678
+$ adb devices
+127.0.0.1:47556	device
+```
+
+adbd in the guest listens on vsock port 5555 only
+(`service.adb.listen_addrs=vsock:5555` in the vendor build.prop), so apps in
+Android cannot reach it. For each adb connection the helper asks the page to
+open a vsock connection to adbd, and the bytes pass through the page. The
+browser keeps a token from the pairing in localStorage (the helper stores its
+hash in `~/.config/undroid/bridge.json`), so a reload links again without a
+code. Forget in the Computer row revokes the token and closes its
+connections. Options: `--port` and `--adb-port`, `--origin` for another page
+origin, `--block` for more networks the relay refuses, `--no-adb` to skip
+`adb connect`, and `--forget-all`.
+
+When the page links before Android boots, Android's internet goes through
+the helper as well, over a Wisp relay like the site's. It refuses this
+computer's own addresses, its LAN and the private ranges. Linking after boot
+moves adb only, and the row offers a reboot to move the internet too.
+
+On the local dev server these worked: `install` and `install-multiple`,
+`push` and `pull` (50 MB in about 0.3 s), `root` and `unroot`, logcat, jdb
+over `adb jdwp`, chrome://inspect on an app's WebView, and two adb servers at
+once.
+An app installed with adb gets the same verify compile as the page's install
+(`android-verify-watch.sh`), but the compile ends about 16 s after the
+install. A start right away, as Android Studio's Run does, is slow once: the
+37 MB wallet app took 11.0 s to its first frame instead of 7.0 s. Not tested
+yet: linking from undroid.run, where Chrome first asks for local network
+access, and Android Studio's debugger and inspectors.

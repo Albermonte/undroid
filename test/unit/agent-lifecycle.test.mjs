@@ -247,6 +247,7 @@ function setup({ phase = "ready", exec = undefined } = {}) {
 		machine: () => ({ cpus: 4, mem: 2048, net: true, storage: "opfs" }),
 		agentEnabled: () => true,
 		quota: async () => null,
+		computer: () => ({ kind: "off", internet: "site", relayDropped: false }),
 		evdev: () => undefined,
 		sleep: async (ms) => {
 			clock.t += ms;
