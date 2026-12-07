@@ -61,7 +61,10 @@ export function mountComputerUi({ link, root, reboot }) {
 	form.addEventListener("submit", async (e) => {
 		e.preventDefault();
 		const s = await link.pair(code.value);
-		if (s.kind === "linked") code.value = "";
+		if (s.kind === "linked") {
+			code.value = "";
+			window.posthog?.capture("computer_helper_linked");
+		}
 	});
 	retry.addEventListener("click", () => void link.connect());
 	forget.addEventListener("click", () => void link.forget());

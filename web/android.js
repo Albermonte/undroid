@@ -108,6 +108,8 @@ const ui = (() => {
 			tick();
 		},
 		error(title, text) {
+			window.posthog?.capture("emulator_error_shown", { title });
+			window.posthog?.logger?.error("emulator error shown", { title });
 			readiness.set("error", `${title}: ${text}`);
 			clearInterval(timer);
 			document.documentElement.classList.add("settled");
@@ -682,6 +684,7 @@ function wireChoiceChip(id, param, current, fallback) {
 		btn.setAttribute("aria-pressed", String(on));
 		btn.addEventListener("click", () => {
 			if (on) return;
+			window.posthog?.capture("emulator_setting_changed", { setting: param, value: String(v) });
 			const u = new URL(location.href);
 			if (String(v) === String(fallback)) u.searchParams.delete(param);
 			else u.searchParams.set(param, v);
@@ -711,7 +714,16 @@ const gate = createGate({ onWait: (n) => toast(`Waiting for ${n} running task${n
 let markExec;
 const execReady = new Promise((r) => { markExec = r; });
 const execLater = (cmd, opts) => execReady.then((run) => run(cmd, opts));
-const installer = createInstaller({ exec: execLater, readiness, gate, say: (msg, sticky) => toast(msg, sticky, "apk") });
+const installer = createInstaller({
+	exec: execLater,
+	readiness,
+	gate,
+	say: (msg, sticky) => toast(msg, sticky, "apk"),
+	report: ({ ok, extension, sizeMb, pkg, webview }) => {
+		window.posthog?.capture("apk_install_finished", { success: ok, extension, size_mb: sizeMb, package_name: pkg, is_webview: webview });
+		window.posthog?.logger?.[ok ? "info" : "warn"]("apk install finished", { success: ok, extension, size_mb: sizeMb, is_webview: webview });
+	},
+});
 const uploads = new Map();
 let uploadCount = 0;
 function stageUpload(file) {
@@ -770,6 +782,7 @@ async function restoreCheckpoint({ name, untrusted }, backend) {
 	if (trusted) clearUntrusted(local, backend);
 	return blocks;
 }
+const DEVICE_ACTIONS = new Set(["checkpoint_save", "checkpoint_restore", "checkpoint_download", "checkpoint_delete", "restart_android", "reboot", "factory_reset"]);
 let agentRunning = 0, agentLastName = "";
 const showAgentLast = () => {
 	const el = document.getElementById("agent-last");
@@ -782,6 +795,7 @@ const registry = createRegistry({
 	phase: () => readiness.phase,
 	holdsLock: () => lockHeld,
 	onCall: ({ name, args }) => {
+		if (DEVICE_ACTIONS.has(name)) window.posthog?.capture("device_action_performed", { action: name });
 		log(`agent: ${callSummary(name, args)}`);
 		agentRunning++;
 		agentLastName = name;
@@ -873,6 +887,7 @@ function wireAgentChip() {
 	for (const b of buttons) {
 		b.addEventListener("click", () => {
 			agentOn = b.dataset.agent === "on" && !phoneMode;
+			window.posthog?.capture("agent_tools_toggled", { enabled: agentOn });
 			try {
 				if (agentOn) local?.removeItem(ENABLED_KEY);
 				else local?.setItem(ENABLED_KEY, "off");
@@ -1115,6 +1130,15 @@ async function main() {
 			log("Android is ready (boot completed)");
 			if (!(await beforeFirstReady(exec, backend))) return;
 			readiness.markReady(boot);
+			window.posthog?.logger?.info("android boot completed", { boot_seconds: readiness.bootSecs, storage_backend: backend });
+			window.posthog?.capture("android_ready", {
+				boot_seconds: readiness.bootSecs,
+				cpus,
+				mem_mib: mem,
+				network_enabled: guestNet() === "1",
+				storage_backend: backend,
+				wayland: useWayland,
+			});
 			exec(screenProbeCmd, { timeout: 20_000 })
 				.then((r) => log(`screen: ${describeScreenProbe(r)}`))
 				.catch((e) => log(`screen: probe failed (${e?.message || e})`));

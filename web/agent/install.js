@@ -8,7 +8,7 @@ const TMP = "/android/data/local/tmp";
 const NO_ARM64 =
 	"this download has no 64-bit ARM (arm64-v8a) code, and this Android runs 64-bit apps only. Look for an arm64-v8a variant of the app";
 
-export function createInstaller({ exec, readiness, gate, say, chunk = CHUNK }) {
+export function createInstaller({ exec, readiness, gate, say, chunk = CHUNK, report = undefined }) {
 	let queue = Promise.resolve();
 	let counter = 0;
 
@@ -70,6 +70,7 @@ export function createInstaller({ exec, readiness, gate, say, chunk = CHUNK }) {
 	return {
 		installQueued(file, opts = undefined) {
 			const run = queue.then(() => install(file, opts));
+			run.then((r) => report?.({ ok: r.ok, extension: EXT.exec(file.name)?.[1].toLowerCase() ?? null, sizeMb: Math.round(file.size / 104857.6) / 10, pkg: r.pkg, webview: !!opts?.webview }), () => {});
 			queue = run.catch(() => {});
 			return run;
 		},

@@ -12,8 +12,11 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { siteInputs } from "./images.mjs";
 import { withOriginTrial } from "./origin-trial.mjs";
+import { withPostHog } from "./posthog-snippet.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// Local builds read .env (variables already set in the environment win)
+if (existsSync(join(root, ".env"))) process.loadEnvFile(join(root, ".env"));
 const out = resolve(process.argv[2] || join(root, ".build/site"));
 const web = resolve(process.argv[3] || join(root, "run"));
 const PIECE = 1 << 20;
@@ -36,6 +39,13 @@ console.log(`origin ${origin}`);
 // the page in web/. workers.dev is not a proxied zone, so
 // Cloudflare cannot auto-insert the snippet.
 const CF_BEACON_TOKEN = process.env.CF_BEACON_TOKEN || "";
+// PostHog (public project token and host), inlined into the hosted HTML's <head>
+// by withPostHog; the page then reaches it as window.posthog. A build without
+// them still works, but sends no events.
+const POSTHOG_PROJECT_TOKEN = process.env.POSTHOG_PROJECT_TOKEN || "";
+const POSTHOG_HOST = process.env.POSTHOG_HOST || "";
+for (const [name, value] of [["POSTHOG_PROJECT_TOKEN", POSTHOG_PROJECT_TOKEN], ["POSTHOG_HOST", POSTHOG_HOST]])
+	if (!value) console.warn(`${name} variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once ${name} is configured`);
 const pageText = [
 	"index.html",
 	"robots.txt",
@@ -68,6 +78,7 @@ for (const f of pageText) {
 			text = text.replace("</body>", `${snippet}</body>`);
 	}
 	if (f === "index.html") text = withOriginTrial(text, process.env.WEBMCP_OT_TOKEN);
+	if (f === "index.html") text = withPostHog(text, POSTHOG_PROJECT_TOKEN, POSTHOG_HOST);
 	writeFileSync(join(out, f), text);
 }
 console.log(process.env.WEBMCP_OT_TOKEN ? "WebMCP origin trial token on" : "WebMCP origin trial token skipped (set WEBMCP_OT_TOKEN)");
