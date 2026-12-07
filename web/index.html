@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Undroid — Android 16 in your browser</title>
 <meta name="description" content="Run Android 16 with microG in your browser. A real Linux kernel compiled to WebAssembly — no install, no cloud VM. Your apps and data are saved in this browser.">
 <meta name="application-name" content="Undroid">
@@ -358,6 +358,7 @@
   }
   .field::placeholder { color: var(--ink-2); }
   .field:focus-visible { outline-offset: 1px; }
+  @media (pointer: coarse) { .field, .pick { font-size: 16px; } }
   #cp-upload-pick { margin-top: 8px; }
   .cp-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
   .cp-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; }

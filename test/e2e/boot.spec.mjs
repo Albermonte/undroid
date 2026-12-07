@@ -140,6 +140,24 @@ test("the boot bar moves with transform", async ({ page }) => {
 	expect(bar).toEqual({ property: "transform", width: "" });
 });
 
+test("the viewport lets visitors zoom", async ({ page }) => {
+	await page.goto("/?idle=1");
+	const content = await page.locator('meta[name="viewport"]').getAttribute("content");
+	expect(content).not.toMatch(/maximum-scale|user-scalable\s*=\s*(no|0)/);
+});
+
+test.describe("on a touch screen", () => {
+	test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
+
+	test("text fields and pickers are 16px, so iOS does not zoom when one gets focus", async ({ page }) => {
+		await page.goto("/?idle=1");
+		expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+		const ids = ["cp-name", "cp-to", "computer-code", "screen-pick"];
+		const sizes = await page.evaluate((list) => list.map((id) => getComputedStyle(document.getElementById(id)).fontSize), ids);
+		expect(Object.fromEntries(ids.map((id, i) => [id, sizes[i]]))).toEqual(Object.fromEntries(ids.map((id) => [id, "16px"])));
+	});
+});
+
 test("boots Android to boot_completed", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
 	test.setTimeout(600_000);
