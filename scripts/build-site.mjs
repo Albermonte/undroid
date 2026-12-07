@@ -11,6 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { siteInputs } from "./images.mjs";
+import { minifyModule } from "./minify.mjs";
 import { withOriginTrial } from "./origin-trial.mjs";
 import { withPostHog } from "./posthog-snippet.mjs";
 
@@ -90,6 +91,12 @@ for (const f of pageBin) copy(join(page, f), f);
 const sdk = join(root, "node_modules/unkernel/dist");
 copy(sdk, "sdk", { filter: (p) => !/\.d\.mts$/.test(p) && !/[/\\](cli|node)\.mjs$/.test(p) && !/unkernel\.wasm$/.test(p) });
 copy(join(root, "node_modules/wland/dist"), "wland", { filter: (p) => !/\.d\.ts$|\.map$/.test(p) });
+for (const f of ["android.js", "sdk/web.mjs", "sdk/_chunks/core.mjs"]) {
+	const file = join(out, f);
+	const { code, map } = await minifyModule(readFileSync(file, "utf8"), f);
+	writeFileSync(file, code);
+	writeFileSync(`${file}.map`, map);
+}
 
 // The kernel, initramfs, /data template, Alpine (the page names its file)
 const js = readFileSync(join(page, "android.js"), "utf8");

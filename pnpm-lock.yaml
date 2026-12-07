@@ -24,6 +24,9 @@ importers:
       '@types/node':
         specifier: ^24.19.4
         version: 24.19.4
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       eslint:
         specifier: ^10.16.0
         version: 10.16.0
