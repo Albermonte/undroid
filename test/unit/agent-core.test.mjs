@@ -415,6 +415,7 @@ test("list hides project schema extensions", () => {
 	};
 	reg.define({ name: "k", description: "press", inputSchema, needs: "ready", destructive: true, handler: async () => 1 });
 	reg.define({ name: "s", description: "status", inputSchema: SCHEMA, needs: "any", readOnly: true, handler: async () => 1 });
+	reg.define({ name: "x", description: "run", inputSchema: SCHEMA, needs: "ready", consequential: true, untrustedContent: true, handler: async () => 1 });
 	assert.deepEqual(reg.list(), [
 		{
 			name: "k",
@@ -423,8 +424,11 @@ test("list hides project schema extensions", () => {
 			needs: "ready",
 			destructive: true,
 			readOnly: false,
+			consequential: false,
+			untrustedContent: false,
 		},
-		{ name: "s", description: "status", inputSchema: SCHEMA, needs: "any", destructive: false, readOnly: true },
+		{ name: "s", description: "status", inputSchema: SCHEMA, needs: "any", destructive: false, readOnly: true, consequential: false, untrustedContent: false },
+		{ name: "x", description: "run", inputSchema: SCHEMA, needs: "ready", destructive: false, readOnly: false, consequential: true, untrustedContent: true },
 	]);
 	assert.ok("oneOfRequired" in inputSchema);
 });

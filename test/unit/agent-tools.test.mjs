@@ -426,3 +426,13 @@ test("uploads lists staged files and install removes the used one", async () => 
 	await ready.deps.jobs.wait((await ready.registry.call("install_apk", { uploadId: "u1" })).jobId, 25);
 	assert.deepEqual(await ready.registry.call("uploads"), [{ uploadId: "u2", name: "b.apkm", size: 3 }]);
 });
+
+test("consequential tools are the destructive ones plus shell, install_apk, reboot and restart_android", () => {
+	const names = setup().registry.list().filter((t) => t.consequential || t.destructive).map((t) => t.name).sort();
+	assert.deepEqual(names, ["checkpoint_delete", "checkpoint_restore", "factory_reset", "install_apk", "reboot", "restart_android", "shell", "uninstall"]);
+});
+
+test("tools that return text from Android, apps or files are marked untrusted", () => {
+	const names = setup().registry.list().filter((t) => t.untrustedContent).map((t) => t.name).sort();
+	assert.deepEqual(names, ["checkpoint_list", "crashes", "job", "logcat", "screenshot", "shell", "ui_tree", "uninstall", "uploads"]);
+});

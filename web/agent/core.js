@@ -249,6 +249,8 @@ export function createRegistry({ jobs, gate, isEnabled, phase, holdsLock, onCall
 				needs: t.needs,
 				destructive: !!t.destructive,
 				readOnly: !!t.readOnly,
+				consequential: !!t.consequential,
+				untrustedContent: !!t.untrustedContent,
 			}));
 		},
 		allowed(name) {

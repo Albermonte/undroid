@@ -44,7 +44,11 @@ export async function registerWebMcp(doc, nav, registry, signal) {
 					name: tool.name,
 					description: tool.description,
 					inputSchema: tool.inputSchema,
-					annotations: { readOnlyHint: !!tool.readOnly, consequentialHint: !!tool.destructive },
+					annotations: {
+						readOnlyHint: !!tool.readOnly,
+						consequentialHint: !!(tool.destructive || tool.consequential),
+						untrustedContentHint: !!tool.untrustedContent,
+					},
 					execute: async (args) => JSON.stringify(await registry.call(tool.name, args).catch(failure)),
 				},
 				{ signal },
