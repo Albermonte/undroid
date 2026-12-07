@@ -61,7 +61,7 @@ const ui = (() => {
 	const tick = () => {
 		const s = (performance.now() - since) / 1000;
 		if (settle) pct = Math.max(pct, settle.from + (settle.to - settle.from) * (1 - Math.exp(-(s - settle.at) / 14)));
-		$("boot-bar").style.width = `${pct.toFixed(1)}%`;
+		$("boot-bar").style.transform = `translateX(${(pct - 100).toFixed(1)}%)`;
 		$("boot-time").textContent = `${Math.floor(s)}s`;
 		if (s > 120 && !slowShown && !detailed && !boot.hidden) {
 			slowShown = true;
@@ -906,6 +906,7 @@ function wireAgentChip() {
 }
 wireAgentChip();
 syncWebMcp();
+requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add("ui-live")));
 if (agentOn) console.info("Undroid agent tools are on. Call undroid.help() to list them.");
 if (screenSize.custom) {
 	document.getElementById("chip-px").hidden = true;

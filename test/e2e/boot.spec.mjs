@@ -113,6 +113,33 @@ test("a tall screen fits a narrow window", async ({ page }) => {
 	}
 });
 
+test("load transitions stay on the compositor, and chips animate once the page is live", async ({ page }) => {
+	await page.addInitScript(() => {
+		const seen = new Set();
+		Object.defineProperty(window, "__loadTransitions", { value: seen });
+		const poll = () => {
+			for (const a of document.getAnimations()) if (a instanceof CSSTransition) seen.add(a.transitionProperty);
+			if (performance.now() < 2000) requestAnimationFrame(poll);
+		};
+		requestAnimationFrame(poll);
+	});
+	await page.goto("/?idle=1");
+	await page.waitForFunction(() => performance.now() > 2000);
+	const atLoad = await page.evaluate(() => [.../** @type {any} */ (window).__loadTransitions]);
+	expect(atLoad.filter((p) => !["transform", "opacity", "filter"].includes(p))).toEqual([]);
+	await page.locator('#chip-net [aria-pressed="false"]').hover();
+	await expect
+		.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.transitionProperty)))
+		.toContain("background-color");
+});
+
+test("the boot bar moves with transform", async ({ page }) => {
+	await page.goto("/?idle=1");
+	await expect.poll(() => page.locator("#boot-bar").evaluate((el) => el.style.transform)).toMatch(/^translateX\(-?\d+(\.\d)?%\)$/);
+	const bar = await page.locator("#boot-bar").evaluate((el) => ({ property: getComputedStyle(el).transitionProperty, width: el.style.width }));
+	expect(bar).toEqual({ property: "transform", width: "" });
+});
+
 test("boots Android to boot_completed", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
 	test.setTimeout(600_000);
