@@ -938,12 +938,35 @@ async function beforeFirstReady(exec, backend) {
 	return false;
 }
 
+// A first WebGL context can block its thread for a second while the GPU
+// process starts (SwiftShader), so the check runs in a throwaway worker.
+// Android draws on this thread, which can have WebGL 2 when a worker has not.
+function webgl2Usable() {
+	const onThisThread = () => {
+		const gl = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(1, 1).getContext("webgl2") : null;
+		gl?.getExtension("WEBGL_lose_context")?.loseContext();
+		return !!gl;
+	};
+	const source = 'postMessage(typeof OffscreenCanvas === "function" && !!new OffscreenCanvas(1, 1).getContext("webgl2"))';
+	const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+	return new Promise((resolve) => {
+		const worker = new Worker(url);
+		const done = (/** @type {boolean} */ ok) => {
+			worker.terminate();
+			URL.revokeObjectURL(url);
+			resolve(ok);
+		};
+		worker.onmessage = (e) => done(e.data === true || onThisThread());
+		worker.onerror = () => done(onThisThread());
+	});
+}
+
 async function main() {
 	const cpus = guestCpus(), mem = guestMem();
 	// What this browser lacks for Android here, said plainly
 	if (!crossOriginIsolated || typeof SharedArrayBuffer === "undefined")
 		return ui.error("This browser can't run it", "Android needs shared memory between threads (cross-origin isolation), which this browser or page does not allow. Try a current Chrome, Edge, Firefox or Safari.");
-	if (!document.createElement("canvas").getContext("webgl2"))
+	if (!(await webgl2Usable()))
 		return ui.error("No WebGL 2", "Android's graphics run on WebGL 2, which this browser has turned off or does not have. Check that hardware acceleration is on.");
 	ui.stage("Preparing storage…", 3);
 	const useWayland = q.get("wayland") !== "0";

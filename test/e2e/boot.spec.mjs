@@ -158,6 +158,45 @@ test.describe("on a touch screen", () => {
 	});
 });
 
+test("the WebGL 2 check stays off the main thread", async ({ page }) => {
+	await page.addInitScript(() => {
+		const calls = [];
+		Object.defineProperty(window, "__webgl2Calls", { value: calls });
+		const getContext = HTMLCanvasElement.prototype.getContext;
+		HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+			if (type === "webgl2") calls.push(this.isConnected ? "connected" : "detached");
+			return getContext.call(this, type, ...rest);
+		};
+	});
+	await page.goto("/");
+	await expect(page.locator("#log")).toContainText("isolated=true");
+	expect(await page.evaluate(() => /** @type {any} */ (window).__webgl2Calls)).toEqual([]);
+});
+
+function hideWorkerOffscreenCanvas() {
+	const PageBlob = Blob;
+	window.Blob = class extends PageBlob {
+		constructor(parts = [], options = {}) {
+			super(options.type === "text/javascript" ? ["delete self.OffscreenCanvas;", ...parts] : parts, options);
+		}
+	};
+}
+
+test("a page whose workers have no WebGL 2 uses its own", async ({ page }) => {
+	await page.addInitScript(hideWorkerOffscreenCanvas);
+	await page.goto("/");
+	await expect(page.locator("#log")).toContainText("isolated=true");
+	await expect(page.locator("#error")).toBeHidden();
+});
+
+test("a browser with no WebGL 2 in its workers or its page is told it is missing", async ({ page }) => {
+	await page.addInitScript(hideWorkerOffscreenCanvas);
+	await page.addInitScript(() => Reflect.deleteProperty(window, "OffscreenCanvas"));
+	await page.goto("/");
+	await expect(page.locator("#error")).toBeVisible();
+	await expect(page.locator("#error-title")).toHaveText("No WebGL 2");
+});
+
 test("boots Android to boot_completed", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
 	test.setTimeout(600_000);
