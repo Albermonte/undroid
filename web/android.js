@@ -21,7 +21,7 @@ import { createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, en
 import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
 import { createReadiness } from "./agent/readiness.js";
 import { AgentError, createGate, createJobs, createQueue, createRegistry } from "./agent/core.js";
-import { ENABLED_KEY, agentToolsEnabled, callSummary, exposeWindow, registerWebMcp } from "./agent/adapters.js";
+import { ENABLED_KEY, agentToolsEnabled, callSummary, exposeWindow, registerWebMcp, webMcpAvailable } from "./agent/adapters.js";
 import { defineTools, VERSION } from "./agent/tools.js";
 import { capture } from "./agent/screenshot.js";
 import { peekPending, clearPending, runReset, isUntrusted, markUntrusted, clearUntrusted, checkWebView } from "./agent/lifecycle.js";
@@ -31,6 +31,7 @@ import { createInstaller } from "./agent/install.js";
 import { mountAgentUi } from "./agent/ui.js";
 import { createComputerLink } from "./computer/link.js";
 import { localNetworkPermission, mountComputerUi } from "./computer/ui.js";
+import { beforeCutoff, cachedPieces, callOutcome, createPhaseClock, createRelayWatch, createToolTally, createTracker, healthProps, imageCacheProps, probeGpuClass, sendWithin } from "./session-facts.js";
 
 const q = new URLSearchParams(location.search);
 const screenSize = screenChoice(q);
@@ -44,7 +45,25 @@ async function testHookParam(name) {
 const t0 = performance.now();
 const secs = () => ((performance.now() - t0) / 1000).toFixed(1);
 const readiness = createReadiness();
+const analytics = createTracker({ client: () => window.posthog, context: () => ({ emulator_phase: readiness.phase }) });
+const bootClock = createPhaseClock(() => performance.now());
+const trackPhase = () => {
+	bootClock.mark(readiness.phase);
+	analytics.register({ emulator_phase: readiness.phase });
+};
+readiness.onChange(trackPhase);
+trackPhase();
 if (q.get("idle") === "1") readiness.set("idle");
+const relayWatch = createRelayWatch();
+const toolTally = createToolTally();
+const BEACON = { transport: "sendBeacon", send_instantly: true };
+const TOOL_REPORT_MS = 5 * 60_000;
+const reportTools = (options = undefined) => {
+	for (const row of toolTally.flush()) analytics.capture("agent_tool_calls", row, options);
+};
+setInterval(reportTools, TOOL_REPORT_MS);
+addEventListener("pagehide", () => reportTools(BEACON));
+const roundTenths = (n) => Math.round(n * 10) / 10;
 
 function log(s) {
 	const line = `[android ${secs()}s] ${s}`;
@@ -106,8 +125,8 @@ const ui = (() => {
 			tick();
 		},
 		error(title, text) {
-			window.posthog?.capture("emulator_error_shown", { title });
-			window.posthog?.logger?.error("emulator error shown", { title });
+			analytics.capture("emulator_error_shown", { title });
+			analytics.log("error", "emulator error shown", { title });
 			readiness.set("error", `${title}: ${text}`);
 			clearInterval(timer);
 			document.documentElement.classList.add("settled");
@@ -684,7 +703,7 @@ function wireChoiceChip(id, param, current, fallback) {
 		btn.setAttribute("aria-pressed", String(on));
 		btn.addEventListener("click", () => {
 			if (on) return;
-			window.posthog?.capture("emulator_setting_changed", { setting: param, value: String(v) });
+			analytics.capture("emulator_setting_changed", { setting: param, value: String(v) });
 			const u = new URL(location.href);
 			if (String(v) === String(fallback)) u.searchParams.delete(param);
 			else u.searchParams.set(param, v);
@@ -720,9 +739,10 @@ const installer = createInstaller({
 	readiness,
 	gate,
 	say: (msg, sticky) => toast(msg, sticky, "apk"),
-	report: ({ ok, extension, sizeMb, pkg, webview }) => {
-		window.posthog?.capture("apk_install_finished", { success: ok, extension, size_mb: sizeMb, package_name: pkg, is_webview: webview });
-		window.posthog?.logger?.[ok ? "info" : "warn"]("apk install finished", { success: ok, extension, size_mb: sizeMb, is_webview: webview });
+	report: ({ ok, reason, extension, sizeMb, webview, seconds }) => {
+		const props = { success: ok, failure_reason: reason, extension, size_mb: sizeMb, is_webview: webview, seconds };
+		analytics.capture("apk_install_finished", props);
+		analytics.log(ok ? "info" : "warn", "apk install finished", props);
 	},
 });
 mountFdroid((file) => installer.installQueued(file));
@@ -783,7 +803,7 @@ async function restoreCheckpoint({ name, untrusted }, backend) {
 	const o = { name: DATA.name, version: DATA.version, size: DATA.size, waitMs: IMPORT_WAIT_MS };
 	const blocks = backend === "opfs" ? await importInWorker(bytes, o) : (await importDataDisk(bytes, { ...o, backend })).blocks;
 	if (trusted) clearUntrusted(local, backend);
-	return blocks;
+	return { blocks, sizeMb: roundTenths(stored.file.size / 1048576) };
 }
 const DEVICE_ACTIONS = new Set(["checkpoint_save", "checkpoint_restore", "checkpoint_download", "checkpoint_delete", "restart_android", "reboot", "factory_reset"]);
 let agentRunning = 0, agentLastName = "";
@@ -798,17 +818,30 @@ const registry = createRegistry({
 	phase: () => readiness.phase,
 	holdsLock: () => lockHeld,
 	onCall: ({ name, args }) => {
-		if (DEVICE_ACTIONS.has(name)) window.posthog?.capture("device_action_performed", { action: name });
+		if (DEVICE_ACTIONS.has(name)) analytics.capture("device_action_performed", { action: name });
 		log(`agent: ${callSummary(name, args)}`);
 		agentRunning++;
 		agentLastName = name;
 		showAgentLast();
-		return () => {
+		const started = performance.now();
+		return ({ via, result, error }) => {
 			agentRunning--;
 			showAgentLast();
 			if (name.startsWith("checkpoint_")) void agentUi.refresh();
+			const ms = performance.now() - started;
+			toolTally.record({ tool: name, via, ...callOutcome({ result, error }), ms });
+			if (name === "checkpoint_save") {
+				analytics.capture("checkpoint_saved", {
+					success: !error,
+					error_code: error?.code ?? null,
+					to: args.to === "file" ? "file" : "browser",
+					size_mb: result ? roundTenths(result.bytes / 1048576) : null,
+					seconds: roundTenths(ms / 1000),
+				});
+			}
 		};
 	},
+	onReject: ({ name, via, code }) => toolTally.record({ tool: name, via, outcome: "rejected", code }),
 });
 let renderComputer;
 const computer = createComputerLink({
@@ -860,6 +893,7 @@ if (computerRoot) {
 	renderComputer = mountComputerUi({
 		link: computer,
 		root: computerRoot,
+		onPaired: () => analytics.capture("computer_helper_linked"),
 		reboot: () => {
 			const b = /** @type {HTMLButtonElement | null} */ (document.getElementById("dev-reboot"));
 			if (b && !b.disabled) b.click();
@@ -870,14 +904,27 @@ if (computerRoot) {
 renderComputer?.(computer.state());
 const linkComputer = () => computer.atBoot({ timeoutMs: 1500 });
 let webMcp = null;
+let webMcpReported = false;
+function reportWebMcp(registered) {
+	if (webMcpReported) return;
+	webMcpReported = true;
+	analytics.capture("webmcp_status", { available: webMcpAvailable(document, navigator), agent_tools_on: agentOn, tools_registered: registered });
+}
 function syncWebMcp() {
 	webMcp?.abort();
 	webMcp = null;
-	if (!agentOn) return;
-	webMcp = new AbortController();
-	registerWebMcp(document, navigator, registry, webMcp.signal).then(
-		(n) => n && log(`agent: ${n} of ${registry.list().length} tools registered with WebMCP`),
-		(e) => log(`agent: WebMCP: ${e?.message || e}`),
+	if (!agentOn) return reportWebMcp(0);
+	const run = new AbortController();
+	webMcp = run;
+	registerWebMcp(document, navigator, registry, run.signal).then(
+		(n) => {
+			if (n) log(`agent: ${n} of ${registry.list().length} tools registered with WebMCP`);
+			if (!run.signal.aborted) reportWebMcp(n);
+		},
+		(e) => {
+			log(`agent: WebMCP: ${e?.message || e}`);
+			if (!run.signal.aborted) reportWebMcp(0);
+		},
 	);
 }
 function wireAgentChip() {
@@ -890,7 +937,7 @@ function wireAgentChip() {
 	for (const b of buttons) {
 		b.addEventListener("click", () => {
 			agentOn = b.dataset.agent === "on" && !phoneMode;
-			window.posthog?.capture("agent_tools_toggled", { enabled: agentOn });
+			analytics.capture("agent_tools_toggled", { enabled: agentOn });
 			try {
 				if (agentOn) local?.removeItem(ENABLED_KEY);
 				else local?.setItem(ENABLED_KEY, "off");
@@ -972,11 +1019,14 @@ async function main() {
 		return ui.error("This browser can't run it", "Android needs shared memory between threads (cross-origin isolation), which this browser or page does not allow. Try a current Chrome, Edge, Firefox or Safari.");
 	if (!(await webgl2Usable()))
 		return ui.error("No WebGL 2", "Android's graphics run on WebGL 2, which this browser has turned off or does not have. Check that hardware acceleration is on.");
+	const piecesAtStart = beforeCutoff(cachedPieces(() => globalThis.caches));
 	ui.stage("Locating Android images…", 2);
 	const useWayland = q.get("wayland") !== "0";
 	log(`isolated=${crossOriginIsolated} cpus=${cpus} mem=${mem}MiB net=${guestNet() === "1" ? "on" : "off"} screen=${screenSize.width}x${screenSize.height}@${screenSize.dpi} wayland=${useWayland}`);
 	const abs = (p) => new URL(p, location.href).href;
 	const img = await imageUrls();
+	bootClock.mark("images");
+	const bootImages = [img.system, img.vendor, img.distro].map((path) => abs(path.replace(/\.img$/, "/")));
 	if (!img.hosted) {
 		const missing = await missingLocalFiles();
 		if (missing.length) {
@@ -1011,13 +1061,18 @@ async function main() {
 	}
 	if (pending?.kind === "restore") {
 		ui.stage("Restoring checkpoint…", 4);
+		const started = performance.now();
+		const reportRestore = (success, sizeMb = null) =>
+			analytics.capture("checkpoint_imported", { success, size_mb: sizeMb, seconds: roundTenths((performance.now() - started) / 1000), storage_backend: backend });
 		try {
-			const blocks = await restoreCheckpoint(pending, backend);
+			const { blocks, sizeMb } = await restoreCheckpoint(pending, backend);
 			clearPending(local, backend);
 			log(`/data: restored checkpoint "${pending.name}" (${blocks} blocks, ${backend})`);
+			reportRestore(true, sizeMb);
 		} catch (e) {
 			clearPending(local, backend);
 			log(`/data: checkpoint restore failed: ${e?.stack || e}`);
+			reportRestore(false);
 			ui.error("Checkpoint restore failed", e?.message || String(e));
 			return;
 		}
@@ -1032,6 +1087,7 @@ async function main() {
 	const relay = guestNet() === "0" ? null : viaComputer ?? hostedWisp;
 	const throughComputer = relay !== null && relay === viaComputer;
 	computer.setInternet(throughComputer ? "computer" : "site");
+	const networkRoute = relay === null ? "off" : throughComputer ? "computer" : "site";
 	if (throughComputer) log("network: Android's internet goes through this computer's helper");
 	// Install works from the start: files picked or dropped early wait for
 	// Android, with a message on the screen
@@ -1046,7 +1102,9 @@ async function main() {
 		{ kind: "http", url: abs(img.vendor), readOnly: true },
 		await dataDisk(img.hosted, backend),
 	];
+	bootClock.mark("storage");
 	const dataIndex = disks.findIndex((d) => d.kind === "data");
+	piecesAtStart.cutoff();
 	const showRelayNotice = relay && !throughComputer ? watchRelayNotice(document.getElementById("relay-notice")) : null;
 	ui.stage("Loading Linux kernel…", 8);
 	const vm = await createKernel({
@@ -1077,6 +1135,7 @@ async function main() {
 		},
 		log: (m) => {
 			showRelayNotice?.(m);
+			if (relayWatch.line(m) === "unavailable") analytics.capture("network_relay_unavailable", { ...relayWatch.state(), network_route: networkRoute });
 			log(`kernel: ${m}`);
 		},
 	});
@@ -1149,6 +1208,50 @@ async function main() {
 		"$P | grep -E '^\\[(sys\\.boot_completed|init\\.svc\\.(zygote|system_server|surfaceflinger|bootanim))\\]:'";
 	const screenProbeCmd = "IPID=$(ps -o pid,args | awk '$2 == \"/system/bin/init\" && $3 == \"second_stage\" {print $1; exit}'); " +
 		"W=\"timeout 8 nsenter -t $IPID -m -p -u -r -w /system/bin/cmd window\"; $W size; $W density";
+	const reportReady = (props) => {
+		const nav = /** @type {Navigator & { deviceMemory?: number }} */ (navigator);
+		const gpu = probeGpuClass(document.createElement("canvas").getContext("webgl2"));
+		return sendWithin({
+			work: img.hosted ? Promise.all([piecesAtStart.result, cachedPieces(() => globalThis.caches)]) : Promise.resolve([null, null]),
+			ms: 1000,
+			fallback: [null, null],
+			onLeave: (handler) => {
+				addEventListener("pagehide", handler);
+				return () => removeEventListener("pagehide", handler);
+			},
+			send: ([before, after], leaving) =>
+				analytics.capture(
+					"android_ready",
+					{
+						...props,
+						emulator_phase: "ready",
+						...bootClock.durations(),
+						gpu_class: gpu,
+						cpu_threads: navigator.hardwareConcurrency ?? null,
+						device_memory_gb: nav.deviceMemory ?? null,
+						network_route: networkRoute,
+						...imageCacheProps(before, after, bootImages),
+					},
+					leaving ? BEACON : undefined,
+				),
+		});
+	};
+	const HEALTH_AFTER_MS = 60_000;
+	const watchHealth = () => {
+		const readyAt = performance.now();
+		const sample = (when, options = undefined) => {
+			const heap = /** @type {Performance & { memory?: { usedJSHeapSize: number } }} */ (performance).memory?.usedJSHeapSize;
+			analytics.capture("session_health", {
+				sample: when,
+				minutes_since_ready: roundTenths((performance.now() - readyAt) / 60_000),
+				...healthProps(vm.stats(), wl),
+				js_heap_mb: heap ? roundTenths(heap / 1048576) : null,
+				...relayWatch.state(),
+			}, options);
+		};
+		setTimeout(() => sample("ready_60s"), HEALTH_AFTER_MS);
+		addEventListener("pagehide", () => sample("page_hide", BEACON), { once: true });
+	};
 	const boot = readiness.bootId;
 	const watching = () => readiness.isCurrent(boot) && readiness.phase === "booting";
 	const watchBoot = async () => {
@@ -1172,8 +1275,8 @@ async function main() {
 			log("Android is ready (boot completed)");
 			if (!(await beforeFirstReady(exec, backend))) return;
 			readiness.markReady(boot);
-			window.posthog?.logger?.info("android boot completed", { boot_seconds: readiness.bootSecs, storage_backend: backend });
-			window.posthog?.capture("android_ready", {
+			analytics.log("info", "android boot completed", { boot_seconds: readiness.bootSecs, storage_backend: backend });
+			void reportReady({
 				boot_seconds: readiness.bootSecs,
 				cpus,
 				mem_mib: mem,
@@ -1181,6 +1284,7 @@ async function main() {
 				storage_backend: backend,
 				wayland: useWayland,
 			});
+			watchHealth();
 			exec(screenProbeCmd, { timeout: 20_000 })
 				.then((r) => log(`screen: ${describeScreenProbe(r)}`))
 				.catch((e) => log(`screen: probe failed (${e?.message || e})`));

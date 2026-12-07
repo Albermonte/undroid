@@ -61,6 +61,7 @@ const pageBin = [
 	"android.js",
 	"fdroid.js",
 	"relay-notice.js",
+	"session-facts.js",
 	"agent",
 	"computer",
 	"screen.js",

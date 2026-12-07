@@ -19,6 +19,14 @@ export class AgentError extends Error {
 	}
 }
 
+const knownCode = (e) => {
+	try {
+		const code = e?.code;
+		return CODES.includes(code) ? code : "GUEST_ERROR";
+	} catch {
+		return "GUEST_ERROR";
+	}
+};
 const asAgentError = (e) => (e instanceof AgentError ? e : new AgentError("GUEST_ERROR", e?.message ?? String(e)));
 const badArgs = (message) => new AgentError("BAD_ARGS", message);
 const restarting = () => new AgentError("BUSY", "the phone is restarting");
@@ -191,7 +199,7 @@ function publicSchema(schema) {
 	return out;
 }
 
-export function createRegistry({ jobs, gate, isEnabled, phase, holdsLock, onCall = undefined }) {
+export function createRegistry({ jobs, gate, isEnabled, phase, holdsLock, onCall = undefined, onReject = undefined }) {
 	const tools = new Map();
 	let owner = null;
 
@@ -208,7 +216,7 @@ export function createRegistry({ jobs, gate, isEnabled, phase, holdsLock, onCall
 		return new AgentError(code, `"${name}" cannot run while the phone is ${phase()}; call status or wait_ready`);
 	}
 
-	async function call(name, args = {}, { fromPage = false } = {}) {
+	function admit(name, args, fromPage) {
 		const tool = tools.get(name);
 		if (!tool) throw badArgs(`unknown tool "${name}"`);
 		if (!fromPage && !isEnabled()) throw new AgentError("DISABLED", "agent tools are turned off on this page");
@@ -219,17 +227,34 @@ export function createRegistry({ jobs, gate, isEnabled, phase, holdsLock, onCall
 		const admitted = tool.needs !== "any" && !tool.ownsGate;
 		if (admitted && gate.closed) throw restarting();
 		if (tool.ownsGate && (gate.closed || owner)) throw restarting();
+		return { tool, valid, admitted };
+	}
+
+	async function call(name, args = {}, { fromPage = false, via = fromPage ? "page" : "window" } = {}) {
+		let admission;
+		try {
+			admission = admit(name, args, fromPage);
+		} catch (e) {
+			onReject?.({ name: tools.has(name) ? name : null, via, code: knownCode(e) });
+			throw e;
+		}
+		const { tool, valid, admitted } = admission;
 		const ended = onCall?.({ name, args: valid });
 		if (tool.ownsGate) owner = name;
 
 		const invoke = async (progress) => {
+			let outcome = { via };
 			try {
-				return await tool.handler(valid, { progress });
+				const result = await tool.handler(valid, { progress });
+				outcome = { via, result };
+				return result;
 			} catch (e) {
-				throw asAgentError(e);
+				const error = asAgentError(e);
+				outcome = { via, error };
+				throw error;
 			} finally {
 				if (tool.ownsGate) owner = null;
-				if (typeof ended === "function") ended();
+				if (typeof ended === "function") ended(outcome);
 			}
 		};
 		const run = (progress) => (admitted ? gate.admit(() => invoke(progress)) : invoke(progress));

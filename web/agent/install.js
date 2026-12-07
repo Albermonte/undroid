@@ -8,14 +8,37 @@ const TMP = "/android/data/local/tmp";
 const NO_ARM64 =
 	"this download has no 64-bit ARM (arm64-v8a) code, and this Android runs 64-bit apps only. Look for an arm64-v8a variant of the app";
 
-export function createInstaller({ exec, readiness, gate, say, chunk = CHUNK, report = undefined }) {
+const ANDROID_FAILURE = /Failure \[(INSTALL_(?:PARSE_)?FAILED_[A-Z0-9_]+)/;
+const ANDROID_FAILURE_CODES = new Set(
+	[
+		"ABORTED", "ALREADY_EXISTS", "BAD_DEX_METADATA", "BAD_PERMISSION_GROUP", "BAD_SIGNATURE", "CONFLICTING_PROVIDER", "CONTAINER_ERROR",
+		"CPU_ABI_INCOMPATIBLE", "DEPRECATED_SDK_VERSION", "DEXOPT", "DUPLICATE_PACKAGE", "DUPLICATE_PERMISSION", "DUPLICATE_PERMISSION_GROUP",
+		"INSTANT_APP_INVALID", "INSUFFICIENT_STORAGE", "INTERNAL_ERROR", "INVALID_APK", "INVALID_INSTALL_LOCATION", "INVALID_URI",
+		"MEDIA_UNAVAILABLE", "MISSING_FEATURE", "MISSING_SHARED_LIBRARY", "MISSING_SPLIT", "MULTIPACKAGE_INCONSISTENCY", "NEWER_SDK",
+		"NO_MATCHING_ABIS", "NO_SHARED_USER", "OLDER_SDK", "OTHER_STAGED_SESSION_IN_PROGRESS", "PACKAGE_CHANGED", "PERMISSION_MODEL_DOWNGRADE",
+		"PROCESS_NOT_DEFINED", "REPLACE_COULDNT_DELETE", "SANDBOX_VERSION_DOWNGRADE", "SESSION_INVALID", "SHARED_USER_INCOMPATIBLE", "TEST_ONLY",
+		"UID_CHANGED", "UPDATE_INCOMPATIBLE", "USER_RESTRICTED", "VERIFICATION_FAILURE", "VERIFICATION_TIMEOUT", "VERSION_DOWNGRADE",
+		"WRONG_INSTALLED_VERSION",
+	].map((code) => `INSTALL_FAILED_${code}`).concat(
+		[
+			"BAD_MANIFEST", "BAD_PACKAGE_NAME", "BAD_SHARED_USER_ID", "CERTIFICATE_ENCODING", "INCONSISTENT_CERTIFICATES", "MANIFEST_EMPTY",
+			"MANIFEST_MALFORMED", "NO_CERTIFICATES", "NOT_APK", "RESOURCES_ARSC_COMPRESSED", "SKIPPED", "UNEXPECTED_EXCEPTION",
+		].map((code) => `INSTALL_PARSE_FAILED_${code}`),
+	),
+);
+const failureReason = (output) => {
+	const code = ANDROID_FAILURE.exec(output)?.[1];
+	return code && ANDROID_FAILURE_CODES.has(code) ? code.toLowerCase() : "install_failed";
+};
+
+export function createInstaller({ exec, readiness, gate, say, chunk = CHUNK, report = undefined, now = () => performance.now() }) {
 	let queue = Promise.resolve();
 	let counter = 0;
 
 	const result = (file, ok, output, pkg = null) => ({ ok, name: file.name, pkg, output });
-	const fail = (file, message) => {
+	const fail = (file, message, reason) => {
 		say(message);
-		return result(file, false, message);
+		return { result: result(file, false, message), reason };
 	};
 
 	async function listPackages() {
@@ -28,12 +51,12 @@ export function createInstaller({ exec, readiness, gate, say, chunk = CHUNK, rep
 		const mb = (file.size / 1048576).toFixed(1);
 		const before = await listPackages();
 		let r = await exec(`mkdir -p ${TMP} && : > ${path}`);
-		if (r.exitCode !== 0) return fail(file, `${file.name}: cannot copy (${r.stderr || r.exitCode})`);
+		if (r.exitCode !== 0) return fail(file, `${file.name}: cannot copy (${r.stderr || r.exitCode})`, "copy_failed");
 		for (let off = 0; off < file.size; off += chunk) {
 			say(`Copying ${file.name}: ${Math.min(100, Math.round(((off + chunk) / file.size) * 100))}% of ${mb} MB`, true);
 			const piece = new Uint8Array(await file.slice(off, off + chunk).arrayBuffer());
 			r = await exec(`cat >> ${path}`, { input: piece });
-			if (r.exitCode !== 0) return fail(file, `${file.name}: copy failed (${r.stderr || r.exitCode})`);
+			if (r.exitCode !== 0) return fail(file, `${file.name}: copy failed (${r.stderr || r.exitCode})`, "copy_failed");
 		}
 		say(`Installing ${file.name}…`, true);
 		r = await exec(`/mnt/host/android-install.sh ${path}${webview ? " webview" : ""}`);
@@ -41,36 +64,50 @@ export function createInstaller({ exec, readiness, gate, say, chunk = CHUNK, rep
 		if (r.exitCode !== 0) {
 			const why = /INSTALL_FAILED_NO_MATCHING_ABIS/.test(out) ? NO_ARM64 : out || `exit ${r.exitCode}`;
 			say(`${file.name}: not installed: ${why}`);
-			return result(file, false, out || `exit ${r.exitCode}`);
+			return { result: result(file, false, out || `exit ${r.exitCode}`), reason: failureReason(out) };
 		}
 		const pkg = changedPackage(before, await listPackages());
 		say(`Installed ${file.name}`);
-		return result(file, true, out, pkg);
+		return { result: result(file, true, out, pkg), reason: null };
 	}
 
 	async function install(file, { webview = false } = {}) {
 		const ext = EXT.exec(file.name)?.[1].toLowerCase();
-		if (!ext) return fail(file, `${file.name}: not an Android app (.apk, .apkm, .xapk or .apks)`);
+		if (!ext) return fail(file, `${file.name}: not an Android app (.apk, .apkm, .xapk or .apks)`, "not_an_app");
 		if (readiness.phase !== "ready") {
 			say(`${file.name}: waiting for Android to finish starting…`, true);
 			try {
 				await readiness.untilReady();
 			} catch {
-				return fail(file, `${file.name}: not installed, Android did not start`);
+				return fail(file, `${file.name}: not installed, Android did not start`, "android_not_started");
 			}
 		}
+		let started = null;
+		const seconds = () => (started === null ? null : Math.round((now() - started) / 100) / 10);
 		try {
-			return await gate.admit(() => copyAndInstall(file, ext, webview));
+			const outcome = await gate.admit(() => {
+				started = now();
+				return copyAndInstall(file, ext, webview);
+			});
+			return { ...outcome, seconds: seconds() };
 		} catch (e) {
-			if (e?.code === "BUSY") return fail(file, `${file.name}: not installed: the phone is restarting`);
-			return fail(file, `${file.name}: ${e?.message || e}`);
+			if (e?.code === "BUSY") return { ...fail(file, `${file.name}: not installed: the phone is restarting`, "restarting"), seconds: seconds() };
+			return { ...fail(file, `${file.name}: ${e?.message || e}`, "error"), seconds: seconds() };
 		}
 	}
 
 	return {
 		installQueued(file, opts = undefined) {
-			const run = queue.then(() => install(file, opts));
-			run.then((r) => report?.({ ok: r.ok, extension: EXT.exec(file.name)?.[1].toLowerCase() ?? null, sizeMb: Math.round(file.size / 104857.6) / 10, pkg: r.pkg, webview: !!opts?.webview }), () => {});
+			const attempt = queue.then(() => install(file, opts));
+			attempt.then(({ result: r, reason, seconds = null }) => report?.({
+				ok: r.ok,
+				reason,
+				extension: EXT.exec(file.name)?.[1].toLowerCase() ?? null,
+				sizeMb: Math.round(file.size / 104857.6) / 10,
+				webview: !!opts?.webview,
+				seconds,
+			}), () => {});
+			const run = attempt.then(({ result }) => result);
 			queue = run.catch(() => {});
 			return run;
 		},

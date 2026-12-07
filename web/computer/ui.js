@@ -46,10 +46,10 @@ function describe(s) {
 
 /**
  * The Computer row: status, pairing code, Retry, Reboot and Forget.
- * @param {{ link: ReturnType<typeof import("./link.js").createComputerLink>, root: HTMLElement, reboot: () => void }} opts
+ * @param {{ link: ReturnType<typeof import("./link.js").createComputerLink>, root: HTMLElement, reboot: () => void, onPaired?: () => void }} opts
  * @returns {(state: LinkState) => void} render
  */
-export function mountComputerUi({ link, root, reboot }) {
+export function mountComputerUi({ link, root, reboot, onPaired = undefined }) {
 	const el = (id) => /** @type {HTMLElement} */ (root.querySelector(`#${id}`));
 	const status = el("computer-status");
 	const form = /** @type {HTMLFormElement} */ (el("computer-pair"));
@@ -63,7 +63,7 @@ export function mountComputerUi({ link, root, reboot }) {
 		const s = await link.pair(code.value);
 		if (s.kind === "linked") {
 			code.value = "";
-			window.posthog?.capture("computer_helper_linked");
+			onPaired?.();
 		}
 	});
 	retry.addEventListener("click", () => void link.connect());

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createGate } from "../../web/agent/core.js";
+import { AgentError, createGate } from "../../web/agent/core.js";
 import { createReadiness } from "../../web/agent/readiness.js";
 import { createInstaller } from "../../web/agent/install.js";
 
@@ -134,6 +134,114 @@ test("closing the gate during an install lets it finish and cancels the next one
 	assert.match(r.output, /the phone is restarting/);
 	assert.equal(copies(commands).length, 2);
 	assert.equal(commands.filter((c) => c.startsWith("/mnt/host/android-install.sh")).length, 1);
+});
+
+test("report gets a fixed failure reason and the install time, never the package or the output", async () => {
+	const run = async (o, file, opts) => {
+		const reports = [];
+		const android = fakeAndroid(o);
+		let t = 0;
+		const exec = async (cmd) => {
+			t += 500;
+			return android.exec(cmd);
+		};
+		const installer = createInstaller({
+			exec,
+			readiness: o.readiness ?? readyReadiness(),
+			gate: o.gate ?? createGate(),
+			say: () => {},
+			chunk: 4,
+			now: () => t,
+			report: (r) => reports.push(r),
+		});
+		await installer.installQueued(file, opts);
+		await flush();
+		return reports[0];
+	};
+	const ok = await run({ lists: [A1, `${A1}\n${B}`] }, apk());
+	assert.deepEqual(ok, { ok: true, reason: null, extension: "apk", sizeMb: 0, webview: false, seconds: 3 });
+	assert.equal((await run({}, apk("notes.txt"))).reason, "not_an_app");
+	assert.equal((await run({ installExit: 1, installOutput: "Failure [INSTALL_FAILED_NO_MATCHING_ABIS: x]" }, apk())).reason, "install_failed_no_matching_abis");
+	assert.equal((await run({ installExit: 1, installOutput: "Failure [INSTALL_PARSE_FAILED_NOT_APK: /data/local/tmp/secret.apk]" }, apk())).reason, "install_parse_failed_not_apk");
+	assert.equal((await run({ installExit: 1, installOutput: "something odd at /data/local/tmp/x" }, apk())).reason, "install_failed");
+	assert.equal((await run({ installExit: 1, installOutput: "Failure [writing INSTALL_FAILED_PROJECT_CEDAR.apk: write failed]" }, apk())).reason, "install_failed");
+	assert.equal((await run({ installExit: 1, installOutput: "Failure [INSTALL_FAILED_PROJECT_CEDAR: x]" }, apk())).reason, "install_failed");
+	assert.equal((await run({}, apk("notes.txt"))).seconds, null);
+	const closed = createGate();
+	await closed.close();
+	assert.equal((await run({ gate: closed }, apk())).reason, "restarting");
+	const stopped = createReadiness({ now: () => 0, newId: () => "b1" });
+	stopped.set("error");
+	assert.equal((await run({ readiness: stopped }, apk())).reason, "android_not_started");
+	const copyFails = fakeAndroid();
+	const reports = [];
+	const installer = createInstaller({
+		exec: async (cmd) => (cmd.startsWith("cat >> ") ? { exitCode: 1, stdout: "", stderr: "No space left on device" } : copyFails.exec(cmd)),
+		readiness: readyReadiness(),
+		gate: createGate(),
+		say: () => {},
+		chunk: 4,
+		report: (r) => reports.push(r),
+	});
+	await installer.installQueued(apk());
+	await flush();
+	assert.equal(reports[0].reason, "copy_failed");
+	assert.equal(typeof reports[0].seconds, "number");
+});
+
+test("the install time leaves out the wait for Android to start", async () => {
+	let t = 0;
+	const reports = [];
+	const readiness = createReadiness({ now: () => 0, newId: () => "b1" });
+	readiness.set("kernel");
+	readiness.set("booting");
+	const android = fakeAndroid({ lists: [A1, `${A1}\n${B}`] });
+	const installer = createInstaller({
+		exec: async (cmd) => {
+			t += 500;
+			return android.exec(cmd);
+		},
+		readiness,
+		gate: createGate(),
+		say: () => {},
+		chunk: 4,
+		now: () => t,
+		report: (r) => reports.push(r),
+	});
+	const done = installer.installQueued(apk());
+	await flush();
+	t += 60_000;
+	readiness.markReady("b1");
+	await done;
+	await flush();
+	assert.equal(reports[0].seconds, 3);
+});
+
+test("an install that throws still reports how long it ran", async () => {
+	let t = 0;
+	const reports = [];
+	const android = fakeAndroid({ lists: [A1, A1] });
+	const installer = createInstaller({
+		exec: async (cmd) => {
+			t += 500;
+			if (cmd.startsWith("/mnt/host/android-install.sh")) {
+				t += 42_000;
+				throw new AgentError("TIMEOUT", "command timed out");
+			}
+			return android.exec(cmd);
+		},
+		readiness: readyReadiness(),
+		gate: createGate(),
+		say: () => {},
+		chunk: 4,
+		now: () => t,
+		report: (r) => reports.push(r),
+	});
+	const result = await installer.installQueued(apk());
+	await flush();
+	assert.equal(result.ok, false);
+	assert.equal(reports[0].reason, "error");
+	assert.equal(reports[0].seconds, 44.5);
 });
 
 test("the webview role reaches the script only when asked", async () => {
