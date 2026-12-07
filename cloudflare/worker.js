@@ -10,6 +10,7 @@
 // enough: any client can send it.
 import { connect } from "cloudflare:sockets";
 import { wispSession } from "./wisp.js";
+import { newNonce, pageCsp } from "./csp.js";
 
 /** How long a page-issued relay token is valid (covers boot + reconnects). */
 const WISP_TOKEN_TTL_S = 24 * 60 * 60;
@@ -128,7 +129,14 @@ async function page(req, env, url) {
 		headers.append("Set-Cookie", `wisp=${token}; HttpOnly; Secure; SameSite=Strict; Path=/wisp; Max-Age=${WISP_TOKEN_TTL_S}`);
 	}
 	const beacon = String(env.CF_BEACON_TOKEN || "").trim();
+	const nonce = newNonce();
+	headers.set("Content-Security-Policy", pageCsp(nonce));
 	return new HTMLRewriter()
+		.on("script", {
+			element(e) {
+				e.setAttribute("nonce", nonce);
+			},
+		})
 		.on("head", {
 			element(e) {
 				if (token) e.append(`<meta name="undroid-wisp" content="${token}">`, { html: true });
@@ -137,7 +145,7 @@ async function page(req, env, url) {
 		.on("body", {
 			element(e) {
 				if (beacon)
-					e.append(`<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${JSON.stringify({ token: beacon })}'></script>`, { html: true });
+					e.append(`<script nonce="${nonce}" type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${JSON.stringify({ token: beacon })}'></script>`, { html: true });
 			},
 		})
 		.transform(new Response(res.body, { status: res.status, headers }));

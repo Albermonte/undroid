@@ -162,6 +162,8 @@ writeFileSync(join(out, "_headers"), `/*
   Cross-Origin-Embedder-Policy: require-corp
   Cross-Origin-Resource-Policy: same-origin
   X-Content-Type-Options: nosniff
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Frame-Options: SAMEORIGIN
 
 # Social crawlers fetch these as cross-origin resources; CORP same-origin
 # on /* would blank the link preview.

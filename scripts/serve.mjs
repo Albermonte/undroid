@@ -14,6 +14,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { newNonce, pageCsp } from "../cloudflare/csp.js";
 import { attachWisp } from "./wisp-node.mjs";
 
 const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -181,8 +182,21 @@ const server = createServer((req, res) => {
 		res.end("not found");
 		return;
 	}
-	send(req, res, file);
+	if (file === join(web, "index.html")) sendPage(req, res, file);
+	else send(req, res, file);
 });
+
+function sendPage(req, res, file) {
+	const nonce = newNonce();
+	const html = readFileSync(file, "utf8").replace(/<script\b/g, `<script nonce="${nonce}"`);
+	res.writeHead(200, {
+		...isolation,
+		"content-type": types[".html"],
+		"cache-control": "no-store",
+		"content-security-policy": pageCsp(nonce),
+	});
+	res.end(req.method === "HEAD" ? undefined : html);
+}
 
 attachWisp(server);
 

@@ -694,6 +694,7 @@ function wireChoiceChip(id, param, current, fallback) {
 }
 const screenCanvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById("screen"));
 if (screenCanvas) [screenCanvas.width, screenCanvas.height] = [screenSize.width, screenSize.height];
+document.getElementById("error-reload")?.addEventListener("click", () => location.reload());
 wireChoiceChip("chip-cpu", "cpus", guestCpus(), CPU_DEFAULT);
 wireChoiceChip("chip-mem", "mem", guestMem(), MEM_DEFAULT);
 wireChoiceChip("chip-net", "net", guestNet(), NET_DEFAULT);
