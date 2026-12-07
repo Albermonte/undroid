@@ -46,7 +46,6 @@
 	const phone = q.has("phone")
 		|| window.navigator.standalone === true
 		|| matchMedia("(display-mode: standalone)").matches
-		|| matchMedia("(display-mode: fullscreen)").matches
 		|| matchMedia("(display-mode: minimal-ui)").matches;
 	if (phone) document.documentElement.classList.add("phone");
 })();
