@@ -8,6 +8,35 @@ It started from [Undroid](https://github.com/PycKamil/undroid) by [@KamilPyc](ht
 
 Tested in Chrome. The page needs WebGL 2 and cross-origin isolation, which the server sets. There is no Google Play Store, but Aurora Store comes installed and gets apps from Google Play. 32-bit APKs do not run, because the image is 64-bit only.
 
+## Roadmap
+
+### Available now
+
+- [x] Run Android 16 in a browser tab with unkernel and a WebGL 2 display.
+- [x] Give Android apps internet access through the site's TCP relay or a paired computer. Switch networking off to test an app offline.
+- [x] Use Google device registration and Cloud Messaging through microG. Both are enabled by default.
+- [x] Get apps from Google Play through Aurora Store, or drop an arm64 `.apk`, `.apkm`, `.xapk` or `.apks` file onto the phone.
+- [x] Open web content inside Android apps with the built-in Android System WebView.
+- [x] Tap and swipe with touch or a mouse, type with your keyboard, and press Esc to go back.
+- [x] Pick a phone's screen size and density, set a custom portrait size, and choose how much CPU and RAM Android gets.
+- [x] Keep installed apps and settings between visits. Save a named checkpoint in the browser or export it to a file for later restore.
+- [x] Load disk images on demand and reuse cached pieces on later visits. Follow startup in the boot log.
+- [x] Restart Android, reboot the phone or factory-reset it from the settings panel.
+- [x] Let an AI agent install and launch apps, tap through screens, read the UI tree and take screenshots. The agent can also run a root shell and inspect logs and crashes. [Agent tools](web/agents.md)
+- [x] Connect your computer's `adb` to the phone. Debug apps in Android Studio, inspect WebViews in Chrome and transfer files. [Computer bridge](packages/bridge/README.md)
+- [x] Add Undroid to your home screen and choose a light, dark or system theme.
+
+### Coming soon
+
+- [ ] Let Android apps use your camera for QR codes and photos.
+- [ ] Reduce the first download and shorten the wait from opening the tab to the Android home screen.
+- [ ] Pick an Android version at startup to test the same APK across releases.
+
+### Ideas
+
+- [ ] Rotate the phone to test apps in landscape.
+- [ ] Copy and paste text between Android and the host computer.
+
 ## Run it
 
 Needs Node 24 or newer.
