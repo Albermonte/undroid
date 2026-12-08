@@ -46,6 +46,8 @@ test("agent tools: status before boot and shell after", async ({ page }) => {
 	const sdk = await shell(page, { cmd: "getprop ro.build.version.sdk" });
 	expect(sdk.exitCode).toBe(0);
 	expect(sdk.stdout.trim()).toBe("36");
+	expect((await shell(page, { cmd: "cat /proc/sys/kernel/randomize_va_space" })).stdout.trim()).toBe("2");
+	expect((await shell(page, { cmd: "cat /sys/devices/system/cpu/online" })).stdout.trim()).toBe("0-3");
 	expect((await shell(page, { cmd: "exit 3" })).exitCode).toBe(3);
 	expect((await shell(page, { cmd: "exit 124" })).exitCode).toBe(124);
 	expect(await shellError(page, { cmd: "sleep 30", timeoutS: 2 })).toMatch(/^TIMEOUT/);

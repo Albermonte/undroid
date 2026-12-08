@@ -26,8 +26,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "unkernel": "0.3.0-261202-b033dc7",
-    "wland": "0.1.0-261125-0023837"
+    "unkernel": "0.3.0-261207-8a09fc1",
+    "wland": "0.1.0-261205-78e4556"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

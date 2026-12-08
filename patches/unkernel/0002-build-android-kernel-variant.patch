@@ -1,19 +1,26 @@
 diff --git a/kernel/build.sh b/kernel/build.sh
-index 5871809..191c2ce 100755
+index 30df569..83d34bf 100755
 --- a/kernel/build.sh
 +++ b/kernel/build.sh
-@@ -125,6 +125,10 @@ kout="${KOUT:-$build/kernel}"
+@@ -11,7 +11,7 @@
+ # distros.json (guest/build.sh distro).
+ # ./setup.sh at the repository root checks the prerequisites and runs `all`.
+ #
+-#   kernel/build.sh [toolchain|binaryen|kernel|smp|lower|datadisk|base|distro|stats|patches|all]  (default: all)
++#   kernel/build.sh [toolchain|binaryen|kernel|smp|android-prepare|android|android-smp|lower|datadisk|base|distro|stats|patches|all]  (default: all)
+ #
+ # `patches` exports the commits of the kernel tree ($KSRC, what it has
+ # checked out) on $LINUX_BASE to kernel/patches/linux
+@@ -129,6 +129,8 @@ kout="${KOUT:-$build/kernel}"
  base_out="$(realpath -m "${KW_BASE_OUT:-$build/initramfs}")"
  distro_out="$(realpath -m "${KW_DISTRO_OUT:-$build/distro}")"
  kout_smp="${KOUT_SMP:-$build/kernel-smp}"
-+# The Android kernel: kw_defconfig + kw_android.config (binder, BPF, SELinux,
-+# cgroups, netfilter, IPv6), UP, not in the bundle (boot it with --kernel).
 +kout_android="${KOUT_ANDROID:-$build/kernel-android}"
 +kout_android_smp="${KOUT_ANDROID_SMP:-$build/kernel-android-smp}"
  toolchain="$vendor/toolchain/bin"
  
  need_clang() {
-@@ -332,11 +336,19 @@ build_kernel() {
+@@ -359,12 +361,20 @@ build_kernel() {
  	if [ "$variant" = smp ]; then
  		out="$kout_smp"
  		frags+=(kw_smp.config)
@@ -24,7 +31,8 @@ index 5871809..191c2ce 100755
 +		out="$kout_android_smp"
 +		frags+=(kw_smp.config kw_android.config kw_android_smp.config)
  	fi
- 	[ -x "$toolchain/wasm-ld" ] || build_toolchain
+ 	[ -x "$toolchain/wasm-ld" ] && [ "$(cat "$toolchain/.llvm-patches" 2>/dev/null)" = "$(llvm_patches_sum)" ] ||
+ 		build_toolchain
  	prepare_kernel_tree
  	kernel_stamps
 -	kwemu="$(kwemu_obj "$variant")" || exit 1
@@ -34,12 +42,20 @@ index 5871809..191c2ce 100755
  	local make_cmd=(make -C "$ksrc" O="$out" ARCH=wasm
  		LLVM="$root/kernel/tools/fake-llvm/" REAL_LLVM="$toolchain/"
  		CROSS_COMPILE=wasm64-unknown-unknown- HOSTCC=gcc KWEMU="$kwemu")
-@@ -541,6 +553,8 @@ toolchain) build_toolchain ;;
+@@ -570,6 +580,9 @@ toolchain) build_toolchain ;;
  binaryen) fetch_binaryen ;;
  kernel) build_kernel up; refresh_bundle ;;
  smp) build_kernel smp; refresh_bundle ;;
++android-prepare) prepare_kernel_tree ;;
 +android) build_kernel android ;;
 +android-smp) build_kernel android-smp ;;
  lower)
  	lower_kernel "$kout"
  	if [ -f "$kout_smp/vmlinux" ]; then lower_kernel "$kout_smp"; fi
+@@ -595,5 +608,5 @@ all)
+ 	bundle_base
+ 	"$root/guest/build.sh" distro   # every distro, then distros.json
+ 	;;
+-*) echo "usage: $0 [toolchain|binaryen|kernel|smp|lower|datadisk|base|distro|stats|patches|all]" >&2; exit 2 ;;
++*) echo "usage: $0 [toolchain|binaryen|kernel|smp|android-prepare|android|android-smp|lower|datadisk|base|distro|stats|patches|all]" >&2; exit 2 ;;
+ esac

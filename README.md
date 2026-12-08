@@ -57,7 +57,9 @@ The page is at <http://127.0.0.1:8788/>. `fetch-alpine` downloads the Alpine ima
 | `data-redroid16-preboot-3.kwsparse.gz` | `run/` |
 | `alpine.erofs` | `distros/` |
 
-To build the kernel and images yourself, follow "Android 16: redroid and microG" in [docker/README.md](docker/README.md), copy the results into `run/` and restart the server. The kernel patches are in `patches/kernel/` and `patches/unkernel/`.
+When upgrading from Unkernel `b033dc7`, move the old `run/kernel.wasm` and `run/base.cpio` aside before running the commands above. Both files changed. The Android images and the `/data` template can be reused.
+
+To rebuild the Android kernel or images, follow the [build instructions](docker/README.md#build-the-android-kernel). The kernel patches are in `patches/kernel/` and `patches/unkernel/`.
 
 ## Agents
 

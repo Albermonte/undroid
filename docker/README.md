@@ -1,45 +1,53 @@
 # Android on unkernel: build and bring-up
 
-unkernel's `kernel/build.sh` needs a Linux host, so the kernels are built in
-Docker (Colima). The source and build outputs live in the Docker volume
-`unkernel-work` (the kernel tree needs a case-sensitive file system).
+## Build the Android kernel
 
-## Build
+The page boots an Android SMP kernel built with Undroid's patches. To run
+the published build, use the commands in the [README](../README.md#run-it).
+To rebuild it, start from the Undroid repo root with Node 24, pnpm and an
+arm64 Docker builder.
+Use a fresh source directory and a fresh Docker volume for each release.
+The Linux kernel source needs a case-sensitive filesystem.
 
 ```sh
-# image: Ubuntu 24.04, clang 22, Zig 0.16, Node 24 (as upstream's release CI)
+pnpm install --frozen-lockfile
+version=$(node -p "require('./package.json').dependencies.unkernel")
+src="$PWD/.build/unkernel-$version"
+volume="undroid-kernel-$version"
+git clone --depth 1 --branch "v$version" https://github.com/pithings/unkernel.git "$src"
 docker build -f docker/kernel-build.Dockerfile -t undroid-kernel-build docker
+docker volume create "$volume"
+mkdir -p run
 
-# first time: unkernel's source, at the commit this package pins (the suffix
-# of the unkernel version in package.json), then the toolchain, the kernel
-# and the base initramfs (~30-40 min on 4 CPUs)
-git clone --filter=blob:none https://github.com/pithings/unkernel.git .build/unkernel-src
-git -C .build/unkernel-src checkout b033dc7
-docker volume create unkernel-work
-docker run --rm -v "$PWD/.build/unkernel-src:/host:ro" -v unkernel-work:/src undroid-kernel-build \
-  rsync -a --exclude node_modules /host/ /src/
-docker run --rm -v unkernel-work:/src undroid-kernel-build bash -c \
-  'zig build -Dkwemu-jit=true && KW_SMP=0 kernel/build.sh kernel && KW_SMP=0 kernel/build.sh base'
+docker run --rm -v "$src:/upstream:ro" -v "$volume:/src" \
+  -v "$PWD/patches:/patches:ro" -v "$PWD/run:/out" undroid-kernel-build bash -ec '
+    rsync -a /upstream/ /src/
+    git apply /patches/unkernel/*.patch
+    kernel/build.sh android-prepare
+    git -C vendor/src/linux-wasm-kernel -c user.name=undroid -c user.email=undroid@localhost \
+      am /patches/kernel/*.patch
+    kernel/build.sh android-smp
+    cp vendor/build/kernel-android-smp/vmlinux32.wasm /out/kernel.wasm
+  '
 
-# apply our patches and build both kernels
-docker run --rm -v unkernel-work:/src -v "$PWD/patches:/p:ro" undroid-kernel-build bash -c \
-  'git -C vendor/src/linux-wasm-kernel -c user.name=undroid -c user.email=undroid@localhost \
-     am /p/kernel/*.patch && git apply /p/unkernel/*.patch &&
-   KW_SMP=0 kernel/build.sh kernel && kernel/build.sh android'
+# Use the release initramfs paired with the installed SDK.
+node --input-type=module <<'JS'
+import { readFileSync, writeFileSync } from "node:fs";
+const wasm = await WebAssembly.compile(readFileSync("node_modules/unkernel/dist/unkernel.wasm"));
+const [initrd] = WebAssembly.Module.customSections(wasm, "unkernel.initrd");
+writeFileSync("run/base.cpio", new Uint8Array(initrd));
+JS
+pnpm run fetch-alpine
 ```
 
-Two kernels come out of the same tree:
-
-| Kernel | Config | Output | Size (lowered / gzip -9) |
-| --- | --- | --- | --- |
-| default (the page's, Linux distros) | `kw_defconfig` | `vendor/build/kernel/vmlinux32.wasm` | 8.29 MB / 2.73 MB, as upstream |
-| Android | `kw_defconfig` + `kw_android.config` | `vendor/build/kernel-android/vmlinux32.wasm` | 10.75 MB / 3.59 MB |
+The build also supports `kernel/build.sh android` for a single-CPU kernel.
+Android 16 uses the SMP variant for its cpuset controller.
 
 The patches:
 
 - `patches/unkernel/0001`: kwemu top-byte-ignore (bionic tags heap pointers;
   only the TLB-miss path changes, so untagged code runs as before).
-- `patches/unkernel/0002`: `kernel/build.sh android`.
+- `patches/unkernel/0002`: prepare the Linux tree and build the Android UP and SMP variants.
 - `patches/kernel/0001-0003` (both kernels): a park point for kauditd, the
   tagged-address ABI, `mmap_rnd_compat_bits` and efficient unaligned access.
 - `patches/kernel/0004`: the `selinux_permissive` boot parameter (writes to
@@ -572,6 +580,19 @@ Tried and left out, measured in Node with alternating boots:
 
 Single boots vary by 20 s or more when the host is busy, so the numbers in
 this list come from runs on an idle host, one boot at a time.
+
+### Unkernel 8a09fc1 (2026-12-07)
+
+Linux 7.3.8 brings secondary CPUs online after early boot. Undroid starts
+Android through the SDK's `vm.exec()`, which waits for those CPUs. For an
+early console program that needs them immediately, add `kw.smp=boot` to
+the kernel command line. The page sets `aslr: true` to keep Android apps'
+address layouts randomized. The equivalent upstream CLI flag is `--aslr`.
+
+The larger data TLB and expanded AArch64 JIT come with the rebuilt kernel.
+The SDK uses SIMD automatically for sparse disk scans, framebuffer conversion
+and packet checksums where supported. The kernel also supports snapshots
+while a cgroup is frozen. Undroid's checkpoints still save the data disk.
 
 ### unkernel b033dc7 (2026-12-03)
 

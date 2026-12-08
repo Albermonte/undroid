@@ -1048,6 +1048,8 @@ async function main() {
 		kernel: "./kernel.wasm",
 		initrd: "./base.cpio",
 		cmdline: CMDLINE,
+		// Keep address randomization enabled for installed Android apps.
+		aslr: true,
 		distro: img.distro,
 		disks,
 		cpus,

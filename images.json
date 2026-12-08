@@ -1,13 +1,13 @@
 {
-	"release": "https://github.com/Albermonte/undroid/releases/download/images-b058f7eecb06",
+	"release": "https://github.com/Albermonte/undroid/releases/download/images-59f7fd9cf4f0",
 	"files": {
 		"kernel.wasm": {
-			"size": 12556079,
-			"sha256": "a1209aa20661818f0eddadd10c61c0082968bb76ed9ce296e4e1d1720b1a9499"
+			"size": 12686081,
+			"sha256": "a7c463333cc663e9bc92005fcdfb6e66e112ac7203966e81eab35a6fe0f33c94"
 		},
 		"base.cpio": {
-			"size": 1901024,
-			"sha256": "bdafd44a8d330328e1fb1b0f0e15de2a2029922befdce5f69fc0fcc080551691"
+			"size": 1609904,
+			"sha256": "359478070ad38174c2555d09d3707bcfb6ff5a9330f13a33b57953d65965eacd"
 		},
 		"data-redroid16-preboot-3.kwsparse.gz": {
 			"size": 36049500,
