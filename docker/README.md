@@ -393,7 +393,7 @@ they carry microG's own (and so boot does not wait for the keyguard, see
 
 ```sh
 docker/redroid16-images.sh      # android/redroid16: rootfs, sys-stage, system.img, vendor.img, data.img
-docker/microg/fetch.sh          # apktool, the microG APKs and Aurora Store into .build/dl, SHA-256 pinned
+docker/microg/fetch.sh          # apktool, microG, Aurora Store and F-Droid into .build/dl, SHA-256 pinned
 docker build -t undroid-microg-tools -f docker/microg-tools.Dockerfile docker
 docker run --rm -v unkernel-work:/src -v "$PWD/.build/dl:/dl:ro" -v "$PWD/docker/microg:/m:ro" \
   undroid-microg-tools sh /m/build.sh      # android/redroid16/system-microg.img
@@ -609,6 +609,10 @@ Worker's session code (`cloudflare/wisp.js`). In Chrome through the dev server,
 boot_completed came 41.6 s after the page opened, the network was VALIDATED, and
 `android-net.sh` got `HTTP/1.0 204` from connectivitycheck.gstatic.com. NTP
 still fails, because it uses UDP.
+
+### F-Droid
+
+The image includes F-Droid 2.0.3 in `/product/app/FDroid` with its ARM64 library. The build checks the official APK's SHA-256 and signing certificate. F-Droid uses Android's standard installation confirmation. The web catalog can install apps through the browser when the guest's connection is blocked.
 
 ### Aurora Store (2026-12-03)
 

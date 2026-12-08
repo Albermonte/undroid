@@ -15,6 +15,8 @@
 // 540 px wide),
 // wayland=0, data=idb and nettest= (tests), and autotap= and installapk=
 // (tests, on a local dev server started with UNDROID_TEST_HOOKS=1).
+import { mountFdroid } from "./fdroid.js";
+import { watchRelayNotice } from "./relay-notice.js";
 import { createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse, resetDataDisk, gzipBlob, importDataDisk } from "./sdk/web.mjs";
 import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
 import { createReadiness } from "./agent/readiness.js";
@@ -135,7 +137,7 @@ addEventListener("error", (e) => log(`error: ${e.message}`));
 addEventListener("unhandledrejection", (e) => log(`error: ${e.reason?.stack || e.reason}`));
 
 const SCRIPTS = ["android-chroot.sh", "android-init.sh", "android-boot.sh", "android-hwc.sh", "android-gfx.sh", "android-vintf.sh", "android-crash.sh",
-	"android-net.sh", "android-timeline.sh", "android-install.sh", "android-verify-watch.sh", "android-webview.sh", "android-kernel-config.gz",
+	"android-net.sh", "android-timeline.sh", "android-install.sh", "android-verify-watch.sh", "android-webview.sh", "android-fdroid-home.sh", "android-kernel-config.gz",
 	"install-webview.apk.gz"];
 // kwinput.touch=1: the tablet is a touchscreen (BTN_TOUCH, INPUT_PROP_DIRECT)
 const CMDLINE = "console=hvc0 rdinit=/init kw.user=root printk.devkmsg=on log_buf_len=16M " +
@@ -154,6 +156,7 @@ function wireInput(vm, canvas) {
 	};
 	let down = false;
 	canvas.addEventListener("pointerdown", (e) => {
+		if (e.target instanceof Element && e.target.closest("button, #relay-notice")) return;
 		if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 		canvas.setPointerCapture(e.pointerId);
 		down = true;
@@ -182,7 +185,7 @@ function wireInput(vm, canvas) {
 	const held = new Set();
 	const typesInPage = (e) =>
 		document.querySelector("dialog[open]") !== null ||
-		(e.target instanceof Element && e.target.closest("input, select, textarea, [contenteditable]:not([contenteditable=false])") !== null);
+		(e.target instanceof Element && e.target.closest("input, select, textarea, button, a[href], [contenteditable]:not([contenteditable=false])") !== null);
 	for (const [type, isDown] of /** @type {const} */ ([["keydown", true], ["keyup", false]])) {
 		addEventListener(type, (e) => {
 			if (isDown && typesInPage(e)) return;
@@ -725,6 +728,8 @@ const installer = createInstaller({
 		window.posthog?.logger?.[ok ? "info" : "warn"]("apk install finished", { success: ok, extension, size_mb: sizeMb, is_webview: webview });
 	},
 });
+mountFdroid((file) => installer.installQueued(file));
+
 const uploads = new Map();
 let uploadCount = 0;
 function stageUpload(file) {
@@ -1044,6 +1049,7 @@ async function main() {
 		await dataDisk(img.hosted, backend),
 	];
 	const dataIndex = disks.findIndex((d) => d.kind === "data");
+	const showRelayNotice = relay && !throughComputer ? watchRelayNotice(document.getElementById("relay-notice")) : null;
 	const vm = await createKernel({
 		kernel: "./kernel.wasm",
 		initrd: "./base.cpio",
@@ -1061,7 +1067,10 @@ async function main() {
 		shm: useWayland,
 		display: { width: screenSize.width, height: screenSize.height },
 		...(relay ? { net: { kind: "net", backend: { kind: "wisp", servers: relay } } } : {}),
-		log: (m) => log(`kernel: ${m}`),
+		log: (m) => {
+			showRelayNotice?.(m);
+			log(`kernel: ${m}`);
+		},
 	});
 	readiness.set("kernel");
 	computer.attachVm(vm.vsock);

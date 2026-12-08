@@ -1,5 +1,5 @@
 {
-	"release": "https://github.com/Albermonte/undroid/releases/download/images-b058f7eecb06",
+	"release": "https://github.com/Albermonte/undroid/releases/download/images-be1891ce2369",
 	"files": {
 		"kernel.wasm": {
 			"size": 12556079,
@@ -15,7 +15,7 @@
 		},
 		"system.img": {
 			"size": 1993342976,
-			"sha256": "224cbad1504f89221c5046c665c7fbaa1b8d63da43c68c17c864fd68adb5b74d"
+			"sha256": "7c6c736627edf0ce0a4a76aeb48c185d7909355cb29f30d6601a292185a7101c"
 		},
 		"vendor.img": {
 			"size": 221249536,

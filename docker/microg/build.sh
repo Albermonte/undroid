@@ -26,9 +26,11 @@ GMS=/dl/microg/com.google.android.gms-252432036.apk
 VENDING=/dl/microg/com.android.vending-84022636.apk
 GSF=/dl/microg/GsfProxy-0.1.0.apk
 AURORA=/dl/aurora/AuroraStore-preload-4.8.5.apk
+FDROID=/dl/fdroid/org.fdroid.fdroid_2000053.apk
 MICROG_SHA256=9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165
 GOOGLE_SHA256=f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83
 AURORA_SHA256=4c626157ad02bda3401a7263555f68a79663fc3e13a4d4369a12570941aa280f
+FDROID_SHA256=43238d512c1e5eb2d6569f4a3afbf5523418b82e0a3ed1552770abb9a9c9ccab
 
 apktool() { java -jar /dl/apktool/apktool_3.0.3.jar "$@"; }
 cert() { keytool -printcert -rfc -jarfile "$1" | awk '/BEGIN CERT/{f=1;next} /END CERT/{exit} f' | base64 -d; }
@@ -48,6 +50,7 @@ verify $GMS $MICROG_SHA256
 verify $VENDING $MICROG_SHA256
 verify $GSF $MICROG_SHA256
 verify $AURORA $AURORA_SHA256
+verify $FDROID $FDROID_SHA256
 cert $GMS > microg.der
 check microg.der $MICROG_SHA256
 apktool d -q -f -s -o gms $GMS
@@ -86,6 +89,10 @@ install -D -m 644 services.jar $S/system/framework/services.jar
 install -D -m 644 $GMS $P/priv-app/GmsCore/GmsCore.apk
 install -D -m 644 $VENDING $P/priv-app/MicrogCompanion/MicrogCompanion.apk
 install -D -m 644 $GSF $P/app/GsfProxy/GsfProxy.apk
+install -D -m 644 $FDROID $P/app/FDroid/FDroid.apk
+mkdir -p $P/app/FDroid/lib/arm64
+unzip -q -o -j $FDROID 'lib/arm64-v8a/*.so' -d $P/app/FDroid/lib/arm64
+chmod 644 $P/app/FDroid/lib/arm64/*.so
 mkdir -p $P/priv-app/GmsCore/lib/arm64
 unzip -q -o -j $GMS 'lib/arm64-v8a/*.so' -d $P/priv-app/GmsCore/lib/arm64
 chmod 644 $P/priv-app/GmsCore/lib/arm64/*.so

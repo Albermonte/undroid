@@ -10,6 +10,8 @@
 // enough: any client can send it.
 import { connect } from "cloudflare:sockets";
 import { wispSession } from "./wisp.js";
+import { cloudflareDenied } from "./cloudflare-address.js";
+import { fetchFdroidApk } from "./fdroid.js";
 import { newNonce, pageCsp } from "./csp.js";
 
 /** How long a page-issued relay token is valid (covers boot + reconnects). */
@@ -102,6 +104,7 @@ async function wispAllowed(req, env) {
 export default {
 	async fetch(req, env) {
 		const url = new URL(req.url);
+		if (url.pathname.startsWith("/fdroid/")) return fetchFdroidApk(url.pathname, req.method);
 		if (url.pathname === "/wisp/" || url.pathname === "/wisp") return relay(req, env, url);
 		return page(req, env, url);
 	},
@@ -165,6 +168,6 @@ async function relay(req, env, url) {
 	}
 	const [client, server] = Object.values(new WebSocketPair());
 	server.accept();
-	wispSession(server, connect);
+	wispSession(server, connect, { cloudflareDenied });
 	return new Response(null, { status: 101, webSocket: client });
 }

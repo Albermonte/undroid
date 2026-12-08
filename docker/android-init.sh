@@ -204,6 +204,17 @@ if [ -f $W ] && grep -q "^service vendor.audio-hal" $W; then
 		{print}' $W > /tmp/init.waydroid.rc
 	mount --bind /tmp/init.waydroid.rc $W
 fi
+# Update the saved home before Launcher3 reads it, using its own UID.
+home=/data/data/com.android.launcher3/databases
+aurora=$A/system/product/etc/init/aurora.rc
+if [ "${UNDROID_UNTRUSTED_DATA:-0}" != 1 ] && [ -f "$aurora" ] && [ -f "$A/system/product/app/FDroid/FDroid.apk" ] &&
+	[ -f "$A$home/launcher_4_by_4.db" ] && [ ! -e "$A$home/.undroid-fdroid-home" ]; then
+	uid=$(stat -c %u "$A$home/launcher_4_by_4.db")
+	if [ "$uid" -ge 10000 ] && [ "$uid" -le 19999 ] && cp /mnt/host/android-fdroid-home.sh "$A/dev/undroid-fdroid-home.sh"; then
+		{ cat "$aurora"; printf '\non post-fs-data\n    exec u:r:shell:s0 %s %s -- /system/bin/logwrapper /system/bin/sh /dev/undroid-fdroid-home.sh\n' "$uid" "$uid"; } > /tmp/aurora-home.rc
+		mount --bind /tmp/aurora-home.rc "$aurora"
+	fi
+fi
 # Overlay the launcher helper: never delete live widgets; only drop a gutted DB.
 U=$A/system/etc/init/undroid-launcher.rc
 if [ -f $U ]; then

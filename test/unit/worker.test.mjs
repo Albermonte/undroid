@@ -92,6 +92,8 @@ async function load() {
 	await mod.link((specifier) => {
 		if (specifier === "./wisp.js") return new vm.SourceTextModule(wispSource, { context });
 		if (specifier === "./ip.js") return new vm.SourceTextModule(ipSource, { context });
+		if (specifier === "./cloudflare-address.js") return new vm.SourceTextModule(readFileSync(new URL("../../cloudflare/cloudflare-address.js", import.meta.url), "utf8"), { context });
+		if (specifier === "./fdroid.js") return new vm.SourceTextModule(readFileSync(new URL("../../cloudflare/fdroid.js", import.meta.url), "utf8"), { context });
 		if (specifier === "./csp.js") return new vm.SourceTextModule(readFileSync(new URL("../../cloudflare/csp.js", import.meta.url), "utf8"), { context });
 		if (specifier !== "cloudflare:sockets") throw new Error(`unexpected import ${specifier}`);
 		return new vm.SyntheticModule(["connect"], function () { this.setExport("connect", connect); }, { context });
