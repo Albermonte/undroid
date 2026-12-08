@@ -34,7 +34,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - name: Build test APK
         run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
           sh scripts/build-test-apk.sh
       - name: Run all browser tests
         env:
