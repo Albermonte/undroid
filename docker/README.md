@@ -405,12 +405,26 @@ docker/microg/fetch.sh          # apktool, microG, Aurora Store and F-Droid into
 docker build -t undroid-microg-tools -f docker/microg-tools.Dockerfile docker
 docker run --rm -v unkernel-work:/src -v "$PWD/.build/dl:/dl:ro" -v "$PWD/docker/microg:/m:ro" \
   undroid-microg-tools sh /m/build.sh      # android/redroid16/system-microg.img
-kernel/build.sh android-smp     # with patches/kernel/0001-0016
-node js/cli.ts --kernel vendor/build/kernel-android-smp/vmlinux32.wasm --cpus 4 \
-  --distro .../alpine.erofs --disk android/redroid16/system-microg.img:ro \
-  --disk android/redroid16/vendor.img:ro --disk android/redroid16/data.img \
-  --append "printk.devkmsg=on log_buf_len=16M selinux_permissive" ...
 ```
+
+For a headless, offline boot, run this from the repo root after building
+the kernel. The CLI loads the kernel and initramfs from `run/` and the
+Android disks from the `unkernel-work` volume. Resolve the Alpine symlink
+on the host so Docker can mount its target.
+
+```sh
+docker run --rm -it -v unkernel-work:/images -w /images \
+  -v "$PWD:/repo:ro" -v "$(realpath distros/alpine.erofs):/alpine.erofs:ro" \
+  undroid-kernel-build /repo/node_modules/.bin/unkernel \
+  --kernel /repo/run/kernel.wasm --initrd /repo/run/base.cpio --distro /alpine.erofs \
+  --cpus 4 --mem 2048 --aslr --no-net --mount /repo/docker:/mnt/host:ro \
+  --disk android/redroid16/system-microg.img:ro --disk android/redroid16/vendor.img:ro \
+  --disk android/redroid16/data.img --user root \
+  --append "printk.devkmsg=on log_buf_len=16M selinux_permissive kw.smp=boot"
+```
+
+At the Alpine prompt, run `/mnt/host/android-init.sh 1200; poweroff` to
+start Android, print its diagnostics and shut down the guest.
 
 What Android 16 needed on top of the Android 13 setup:
 - libcutils and gralloc use memfd only when `ASHMEM_GET_SIZE` works on it:
@@ -437,26 +451,33 @@ com.android.vending, and their own certificates for other apps.
 
 ### The screen, touch and the browser
 
+For graphics, add `--gpu --display=540x960` to the boot command and
+`kwinput.touch=1` to `--append`. The vendor image contains
+`redroid-scanout`. Use `{fb=FILE}` in `--input` to save a frame.
+
+To build the browser's data template, create a separate blank disk on
+the image volume.
+
 ```sh
-# vendor.img carries redroid-scanout (redroid-scanout.c, built by redroid16-images.sh)
-# boot as above with --gpu --display=540x960, kwinput.touch=1 in --append,
-# and {fb=FILE} in --input to save the screen
-# the page's /data template: a blank disk booted once in Node (no --gpu)
-cd /src/android/redroid16 && truncate -s 4G data-preboot.img && mkfs.ext4 -q -L data -O ^metadata_csum data-preboot.img
-#   boot with --disk android/redroid16/data-preboot.img and
-#   --input "/mnt/host/android-preboot.sh 1800 120; poweroff\n"
-# on the host, from the repo root (the container reads the volume, writes run/)
-docker run --rm -v unkernel-work:/src -v "$PWD:/repo" -w /repo undroid-kernel-build \
-  node scripts/make-data-template.mjs /src/android/redroid16/data-preboot.img run/data-redroid16-preboot-3.kwsparse.gz
-# run/: kernel.wasm (kernel-android-smp), base.cpio, system.img
-# (system-microg.img), vendor.img and that template; then
-pnpm run dev
+docker run --rm -v unkernel-work:/images -w /images/android/redroid16 undroid-kernel-build \
+  sh -ec 'test ! -e data-preboot.img && truncate -s 4G data-preboot.img && mkfs.ext4 -q -L data -O ^metadata_csum data-preboot.img'
 ```
 
-Make the template only from a pre-boot whose last line is `preboot: OK`.
-When Android does not boot or shut down, /data stays mounted, or microG's
-settings or "appear on top" app-op are not written, android-preboot.sh
-ends with `preboot: FAILED:` and the reason, and exits 1.
+Repeat the headless boot command with `--disk android/redroid16/data-preboot.img`
+in place of `--disk android/redroid16/data.img`. At the Alpine prompt, run
+`/mnt/host/android-preboot.sh 1800 120; poweroff`. Wait for `preboot: OK`
+and shutdown before exporting the template. A failed pre-boot prints the
+reason and exits with status 1.
+
+From the repo root, export the template. The page also reads `run/kernel.wasm`,
+`run/base.cpio`, `run/system.img` (the `system-microg.img` built above)
+and `run/vendor.img`.
+
+```sh
+docker run --rm -v unkernel-work:/images:ro -v "$PWD:/repo" -w /repo undroid-kernel-build \
+  node scripts/make-data-template.mjs /images/android/redroid16/data-preboot.img run/data-redroid16-preboot-3.kwsparse.gz
+pnpm run dev
+```
 
 redroid16-images.sh refuses to overwrite an existing tree. A tree made
 before redroid-scanout needs, in /src/android/redroid16: `mkdir -m 0755
