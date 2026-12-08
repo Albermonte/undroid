@@ -201,8 +201,29 @@ test("boots Android to boot_completed", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
 	test.setTimeout(600_000);
 	const errors = watchErrors(page);
-	await page.goto("/");
+	const template = /\/data-redroid16-.*\.kwsparse\.gz(?:\.json)?$/;
+	const { promise: imageHeld, resolve: releaseImage } = Promise.withResolvers();
+	const { promise: setupHeld, resolve: releaseSetup } = Promise.withResolvers();
+	await page.route(template, async (route) => {
+		if (route.request().method() === "GET") await imageHeld;
+		await route.continue();
+	});
+	await page.route("**/scripts/android-chroot.sh", async (route) => {
+		await setupHeld;
+		await route.continue();
+	});
+	const boot = page.locator("#boot");
+	try {
+		await page.goto("/");
+		await expect(boot.getByRole("heading")).toHaveText(/Downloading.*image/);
+		releaseImage(undefined);
+		await expect(boot.getByRole("heading")).toHaveText("Setting up Android…", { timeout: 60_000 });
+	} finally {
+		releaseImage(undefined);
+		releaseSetup(undefined);
+	}
 	await expect(page.locator("#log")).toContainText("Android is ready (boot completed)", { timeout: 540_000 });
+	await expect(boot).toBeHidden();
 	expect(errors).toEqual([]);
 	const keptByPage = await page.evaluate(() => [
 		{ code: "F12" },

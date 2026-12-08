@@ -59,31 +59,28 @@ function log(s) {
 const ui = (() => {
 	const $ = (id) => document.getElementById(id);
 	const boot = $("boot");
-	let pct = 0, settle = null, timer = 0, slowShown = false, detailed = false, since = t0, hideTimer = 0;
+	const stage = $("boot-stage"), note = $("boot-note");
+	let pct = 0, settle = null, timer = 0, since = t0, hideTimer = 0;
+	const setStageLabel = (text) => {
+		if (stage.textContent !== text) stage.textContent = text;
+	};
 	const tick = () => {
 		const s = (performance.now() - since) / 1000;
 		if (settle) pct = Math.max(pct, settle.from + (settle.to - settle.from) * (1 - Math.exp(-(s - settle.at) / 14)));
 		$("boot-bar").style.transform = `translateX(${(pct - 100).toFixed(1)}%)`;
 		$("boot-time").textContent = `${Math.floor(s)}s`;
-		if (s > 120 && !slowShown && !detailed && !boot.hidden) {
-			slowShown = true;
-			$("boot-stage").textContent = "Taking longer than usual. A slower computer can need a few minutes.";
-		}
+		if (s > 120 && note.hidden && !boot.hidden) note.hidden = false;
 	};
 	timer = setInterval(tick, 250);
 	return {
 		/** A boot stage; `to`: creep toward this percentage while it lasts. */
 		stage(text, at, to = at) {
-			$("boot-stage").textContent = text;
+			setStageLabel(text);
 			pct = Math.max(pct, at);
 			settle = to > at ? { from: at, to, at: (performance.now() - since) / 1000 } : null;
 			tick();
 		},
-		/** Boot progress from the guest. Replaces the generic "still working" line. */
-		detail(text) {
-			detailed = true;
-			$("boot-stage").textContent = text;
-		},
+		detail: setStageLabel,
 		ready() {
 			if (boot.hidden) return;
 			pct = 100;
@@ -99,13 +96,12 @@ const ui = (() => {
 			clearInterval(timer);
 			pct = 0;
 			settle = null;
-			slowShown = false;
-			detailed = false;
+			note.hidden = true;
 			since = performance.now();
 			document.documentElement.classList.remove("settled");
 			boot.classList.remove("fading");
 			boot.hidden = false;
-			$("boot-stage").textContent = text;
+			setStageLabel(text);
 			timer = setInterval(tick, 250);
 			tick();
 		},
@@ -581,6 +577,7 @@ async function dataDisk(hosted, backend) {
 		const from = where.version === DATA.version ? "" : `, made from ${where.version}`;
 		log(`/data: the saved disk (${backend}${from}${info.bytes ? `, ${(info.bytes / 1048576).toFixed(0)} MiB` : ""})`);
 	} else {
+		ui.stage("Downloading phone storage image…", 5);
 		template = await fetchTemplate(hosted);
 		log(`/data: a new disk in ${backend}, from the pre-booted template (${(template.length / 1048576).toFixed(1)} MiB)`);
 	}
@@ -969,12 +966,13 @@ function webgl2Usable() {
 
 async function main() {
 	const cpus = guestCpus(), mem = guestMem();
+	ui.stage("Checking browser support…", 1);
 	// What this browser lacks for Android here, said plainly
 	if (!crossOriginIsolated || typeof SharedArrayBuffer === "undefined")
 		return ui.error("This browser can't run it", "Android needs shared memory between threads (cross-origin isolation), which this browser or page does not allow. Try a current Chrome, Edge, Firefox or Safari.");
 	if (!(await webgl2Usable()))
 		return ui.error("No WebGL 2", "Android's graphics run on WebGL 2, which this browser has turned off or does not have. Check that hardware acceleration is on.");
-	ui.stage("Preparing storage…", 3);
+	ui.stage("Locating Android images…", 2);
 	const useWayland = q.get("wayland") !== "0";
 	log(`isolated=${crossOriginIsolated} cpus=${cpus} mem=${mem}MiB net=${guestNet() === "1" ? "on" : "off"} screen=${screenSize.width}x${screenSize.height}@${screenSize.dpi} wayland=${useWayland}`);
 	const abs = (p) => new URL(p, location.href).href;
@@ -988,6 +986,7 @@ async function main() {
 			return;
 		}
 	}
+	ui.stage("Preparing phone storage…", 3);
 	if (!(await lockData())) {
 		readiness.set("locked");
 		log("already running in another tab");
@@ -1041,7 +1040,6 @@ async function main() {
 		const el = /** @type {HTMLButtonElement | null} */ (document.getElementById(id));
 		if (el) el.disabled = false;
 	}
-	ui.stage("Starting the Linux kernel…", 8);
 	/** @type {import("./sdk/web.mjs").DiskSpec[]} */
 	const disks = [
 		{ kind: "http", url: abs(img.system), readOnly: true },
@@ -1050,6 +1048,7 @@ async function main() {
 	];
 	const dataIndex = disks.findIndex((d) => d.kind === "data");
 	const showRelayNotice = relay && !throughComputer ? watchRelayNotice(document.getElementById("relay-notice")) : null;
+	ui.stage("Loading Linux kernel…", 8);
 	const vm = await createKernel({
 		kernel: "./kernel.wasm",
 		initrd: "./base.cpio",
@@ -1067,6 +1066,13 @@ async function main() {
 		shm: useWayland,
 		display: { width: screenSize.width, height: screenSize.height },
 		...(relay ? { net: { kind: "net", backend: { kind: "wisp", servers: relay } } } : {}),
+		onProgress: (progress) => {
+			if (progress.stage === "download") {
+				if (progress.what === "kernel") ui.detail(progress.done ? "Compiling Linux kernel…" : "Downloading Linux kernel…");
+				else ui.detail(progress.done ? "Preparing the virtual machine…" : "Downloading boot image…");
+			} else if (progress.stage === "compiled") ui.stage("Loading boot image…", 10);
+			else if (progress.stage === "start") ui.stage("Starting Linux kernel…", 14);
+		},
 		log: (m) => {
 			showRelayNotice?.(m);
 			log(`kernel: ${m}`);
@@ -1075,7 +1081,7 @@ async function main() {
 	readiness.set("kernel");
 	computer.attachVm(vm.vsock);
 	log(`booted (transport ${vm.transport})`);
-	ui.stage("Starting the Linux kernel…", 14);
+	ui.stage("Setting up Android…", 16);
 	const box = document.getElementById("screen-box");
 	const canvas = document.getElementById("screen");
 	const stage = document.getElementById("wl-stage");
@@ -1128,7 +1134,7 @@ async function main() {
 		}, Number(ia[2]) * 1000);
 	}
 	log("scripts in the guest; starting Android's init");
-	ui.stage("Starting system services…", 20, 92);
+	ui.stage("Loading Android system files…", 20, 92);
 	// Ready: Android says its boot completed (then a moment for the launcher to draw).
 	// One probe at a time. The old 2s poll started a new shell even when the last
 	// getprop was still running, and the page logged nothing until this flipped.
@@ -1182,16 +1188,15 @@ async function main() {
 			// timeline=S (tests): Android's boot timeline into the page's log, S seconds after boot
 			if (q.get("timeline")) setTimeout(() => exec("/mnt/host/android-timeline.sh")
 				.then((r) => log(`timeline:\n${r.stdout}${r.stderr}`)), Number(q.get("timeline")) * 1000 || 5_000);
-			ui.stage("Almost there…", 96);
+			ui.stage("Opening Android home screen…", 96);
 			setTimeout(() => ui.ready(), 1500);
 			return;
 		}
 		const noinit = text.includes("NOINIT");
 		if (!text.trim()) log(`boot: no status yet; ${fmtStats()}`);
 		else {
-			if (noinit) ui.detail("Starting Android…");
-			else if (svc("system_server") === "running") ui.detail("Starting the home screen…");
-			else if (svc("zygote") === "running" || svc("surfaceflinger") === "running") ui.detail("Starting system services…");
+			if (svc("system_server") === "running") ui.detail("Opening Android home screen…");
+			else if (!noinit) ui.detail("Starting Android services…");
 			log(`boot: ${noinit ? "init not up yet" : `zygote=${svc("zygote")} system_server=${svc("system_server")} surfaceflinger=${svc("surfaceflinger")} bootanim=${svc("bootanim")}`}; ${fmtStats()}`);
 		}
 		if (watching()) setTimeout(watchBoot, noinit ? 2_000 : text.trim() ? 0 : 10_000);

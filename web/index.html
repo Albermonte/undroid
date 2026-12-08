@@ -228,6 +228,7 @@
   .cover.fading { opacity: 0; filter: blur(10px); pointer-events: none; }
   .cover h2 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 500; letter-spacing: -0.02em; }
   .cover p { margin: 0; color: var(--navy-30); font-size: 14px; max-width: 30ch; text-wrap: balance; }
+  #boot-note { margin-top: 8px; }
   .bar { width: min(200px, 64%); height: 3px; border-radius: 2px; background: var(--navy-80); overflow: hidden; margin-top: 10px; }
   .bar > i { display: block; height: 100%; width: 100%; background: #fff; border-radius: 2px; transform: translateX(-100%); transition: transform 0.8s var(--ease); }
   #boot-time { font: 500 12px/1 var(--mono); letter-spacing: 0.04em; color: var(--navy-40); font-variant-numeric: tabular-nums; }
@@ -488,9 +489,11 @@
       <div id="screen-box" tabindex="0" aria-label="Android screen">
         <canvas id="screen" width="540" height="960"></canvas>
         <div id="wl-stage"></div>
-        <div id="boot" class="cover" role="status" aria-live="polite">
-          <h2>Starting Android</h2>
-          <p id="boot-stage">Loading…</p>
+        <div id="boot" class="cover">
+          <div role="status">
+            <h2 id="boot-stage">Loading emulator…</h2>
+            <p id="boot-note" hidden>Taking longer than usual. Startup can take a few minutes on slower computers.</p>
+          </div>
           <div class="bar" aria-hidden="true"><i id="boot-bar"></i></div>
           <span id="boot-time"></span>
         </div>
