@@ -12,7 +12,8 @@ export default defineConfig({
 	use: {
 		baseURL: external || `http://127.0.0.1:${port}`,
 		viewport: { width: 1280, height: 900 },
-		launchOptions: { args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--ignore-gpu-blocklist"] },
+		// Keep guest WebGL on SwiftShader without forcing the page compositor through it.
+		launchOptions: { args: ["--use-gl=angle", "--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader"] },
 	},
 	webServer: external
 		? undefined

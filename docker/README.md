@@ -1,45 +1,53 @@
 # Android on unkernel: build and bring-up
 
-unkernel's `kernel/build.sh` needs a Linux host, so the kernels are built in
-Docker (Colima). The source and build outputs live in the Docker volume
-`unkernel-work` (the kernel tree needs a case-sensitive file system).
+## Build the Android kernel
 
-## Build
+The page boots an Android SMP kernel built with Undroid's patches. To run
+the published build, use the commands in the [README](../README.md#run-it).
+To rebuild it, start from the Undroid repo root with Node 24, pnpm and an
+arm64 Docker builder.
+Use a fresh source directory and a fresh Docker volume for each release.
+The Linux kernel source needs a case-sensitive filesystem.
 
 ```sh
-# image: Ubuntu 24.04, clang 22, Zig 0.16, Node 24 (as upstream's release CI)
+pnpm install --frozen-lockfile
+version=$(node -p "require('./package.json').dependencies.unkernel")
+src="$PWD/.build/unkernel-$version"
+volume="undroid-kernel-$version"
+git clone --depth 1 --branch "v$version" https://github.com/pithings/unkernel.git "$src"
 docker build -f docker/kernel-build.Dockerfile -t undroid-kernel-build docker
+docker volume create "$volume"
+mkdir -p run
 
-# first time: unkernel's source, at the commit this package pins (the suffix
-# of the unkernel version in package.json), then the toolchain, the kernel
-# and the base initramfs (~30-40 min on 4 CPUs)
-git clone --filter=blob:none https://github.com/pithings/unkernel.git .build/unkernel-src
-git -C .build/unkernel-src checkout b033dc7
-docker volume create unkernel-work
-docker run --rm -v "$PWD/.build/unkernel-src:/host:ro" -v unkernel-work:/src undroid-kernel-build \
-  rsync -a --exclude node_modules /host/ /src/
-docker run --rm -v unkernel-work:/src undroid-kernel-build bash -c \
-  'zig build -Dkwemu-jit=true && KW_SMP=0 kernel/build.sh kernel && KW_SMP=0 kernel/build.sh base'
+docker run --rm -v "$src:/upstream:ro" -v "$volume:/src" \
+  -v "$PWD/patches:/patches:ro" -v "$PWD/run:/out" undroid-kernel-build bash -ec '
+    rsync -a /upstream/ /src/
+    git apply /patches/unkernel/*.patch
+    kernel/build.sh android-prepare
+    git -C vendor/src/linux-wasm-kernel -c user.name=undroid -c user.email=undroid@localhost \
+      am /patches/kernel/*.patch
+    kernel/build.sh android-smp
+    cp vendor/build/kernel-android-smp/vmlinux32.wasm /out/kernel.wasm
+  '
 
-# apply our patches and build both kernels
-docker run --rm -v unkernel-work:/src -v "$PWD/patches:/p:ro" undroid-kernel-build bash -c \
-  'git -C vendor/src/linux-wasm-kernel -c user.name=undroid -c user.email=undroid@localhost \
-     am /p/kernel/*.patch && git apply /p/unkernel/*.patch &&
-   KW_SMP=0 kernel/build.sh kernel && kernel/build.sh android'
+# Use the release initramfs paired with the installed SDK.
+node --input-type=module <<'JS'
+import { readFileSync, writeFileSync } from "node:fs";
+const wasm = await WebAssembly.compile(readFileSync("node_modules/unkernel/dist/unkernel.wasm"));
+const [initrd] = WebAssembly.Module.customSections(wasm, "unkernel.initrd");
+writeFileSync("run/base.cpio", new Uint8Array(initrd));
+JS
+pnpm run fetch-alpine
 ```
 
-Two kernels come out of the same tree:
-
-| Kernel | Config | Output | Size (lowered / gzip -9) |
-| --- | --- | --- | --- |
-| default (the page's, Linux distros) | `kw_defconfig` | `vendor/build/kernel/vmlinux32.wasm` | 8.29 MB / 2.73 MB, as upstream |
-| Android | `kw_defconfig` + `kw_android.config` | `vendor/build/kernel-android/vmlinux32.wasm` | 10.75 MB / 3.59 MB |
+The build also supports `kernel/build.sh android` for a single-CPU kernel.
+Android 16 uses the SMP variant for its cpuset controller.
 
 The patches:
 
 - `patches/unkernel/0001`: kwemu top-byte-ignore (bionic tags heap pointers;
   only the TLB-miss path changes, so untagged code runs as before).
-- `patches/unkernel/0002`: `kernel/build.sh android`.
+- `patches/unkernel/0002`: prepare the Linux tree and build the Android UP and SMP variants.
 - `patches/kernel/0001-0003` (both kernels): a park point for kauditd, the
   tagged-address ABI, `mmap_rnd_compat_bits` and efficient unaligned access.
 - `patches/kernel/0004`: the `selinux_permissive` boot parameter (writes to
@@ -397,12 +405,26 @@ docker/microg/fetch.sh          # apktool, microG, Aurora Store and F-Droid into
 docker build -t undroid-microg-tools -f docker/microg-tools.Dockerfile docker
 docker run --rm -v unkernel-work:/src -v "$PWD/.build/dl:/dl:ro" -v "$PWD/docker/microg:/m:ro" \
   undroid-microg-tools sh /m/build.sh      # android/redroid16/system-microg.img
-kernel/build.sh android-smp     # with patches/kernel/0001-0016
-node js/cli.ts --kernel vendor/build/kernel-android-smp/vmlinux32.wasm --cpus 4 \
-  --distro .../alpine.erofs --disk android/redroid16/system-microg.img:ro \
-  --disk android/redroid16/vendor.img:ro --disk android/redroid16/data.img \
-  --append "printk.devkmsg=on log_buf_len=16M selinux_permissive" ...
 ```
+
+For a headless, offline boot, run this from the repo root after building
+the kernel. The CLI loads the kernel and initramfs from `run/` and the
+Android disks from the `unkernel-work` volume. Resolve the Alpine symlink
+on the host so Docker can mount its target.
+
+```sh
+docker run --rm -it -v unkernel-work:/images -w /images \
+  -v "$PWD:/repo:ro" -v "$(realpath distros/alpine.erofs):/alpine.erofs:ro" \
+  undroid-kernel-build /repo/node_modules/.bin/unkernel \
+  --kernel /repo/run/kernel.wasm --initrd /repo/run/base.cpio --distro /alpine.erofs \
+  --cpus 4 --mem 2048 --aslr --no-net --mount /repo/docker:/mnt/host:ro \
+  --disk android/redroid16/system-microg.img:ro --disk android/redroid16/vendor.img:ro \
+  --disk android/redroid16/data.img --user root \
+  --append "printk.devkmsg=on log_buf_len=16M selinux_permissive kw.smp=boot"
+```
+
+At the Alpine prompt, run `/mnt/host/android-init.sh 1200; poweroff` to
+start Android, print its diagnostics and shut down the guest.
 
 What Android 16 needed on top of the Android 13 setup:
 - libcutils and gralloc use memfd only when `ASHMEM_GET_SIZE` works on it:
@@ -429,26 +451,34 @@ com.android.vending, and their own certificates for other apps.
 
 ### The screen, touch and the browser
 
+For graphics, add `--gpu --display=540x960` to the boot command and
+`kwinput.touch=1` to `--append`. The vendor image contains
+`redroid-scanout`. Use `{fb=FILE}` in `--input` to save a frame.
+
+To build the browser's data template, create a separate blank disk on
+the image volume.
+
 ```sh
-# vendor.img carries redroid-scanout (redroid-scanout.c, built by redroid16-images.sh)
-# boot as above with --gpu --display=540x960, kwinput.touch=1 in --append,
-# and {fb=FILE} in --input to save the screen
-# the page's /data template: a blank disk booted once in Node (no --gpu)
-cd /src/android/redroid16 && truncate -s 4G data-preboot.img && mkfs.ext4 -q -L data -O ^metadata_csum data-preboot.img
-#   boot with --disk android/redroid16/data-preboot.img and
-#   --input "/mnt/host/android-preboot.sh 1800 120; poweroff\n"
-# on the host, from the repo root (the container reads the volume, writes run/)
-docker run --rm -v unkernel-work:/src -v "$PWD:/repo" -w /repo undroid-kernel-build \
-  node scripts/make-data-template.mjs /src/android/redroid16/data-preboot.img run/data-redroid16-preboot-3.kwsparse.gz
-# run/: kernel.wasm (kernel-android-smp), base.cpio, system.img
-# (system-microg.img), vendor.img and that template; then
-pnpm run dev
+docker run --rm -v unkernel-work:/images -w /images/android/redroid16 undroid-kernel-build \
+  sh -ec 'test ! -e data-preboot.img && truncate -s 4G data-preboot.img && mkfs.ext4 -q -L data -O ^metadata_csum data-preboot.img'
 ```
 
-Make the template only from a pre-boot whose last line is `preboot: OK`.
-When Android does not boot or shut down, /data stays mounted, or microG's
-settings or "appear on top" app-op are not written, android-preboot.sh
-ends with `preboot: FAILED:` and the reason, and exits 1.
+Repeat the headless boot command with `--disk android/redroid16/data-preboot.img`
+in place of `--disk android/redroid16/data.img`. At the Alpine prompt, run
+`/mnt/host/android-preboot.sh 1800 120; poweroff`. Wait for `preboot: OK`
+and shutdown before exporting the template. A failed pre-boot prints the
+reason and exits with status 1.
+
+From the repo root, copy the Android images alongside the kernel and initramfs
+in `run/`, then export the data template.
+
+```sh
+docker run --rm -v unkernel-work:/images:ro -v "$PWD:/repo" -w /repo undroid-kernel-build \
+  sh -ec 'cp --sparse=always /images/android/redroid16/system-microg.img run/system.img
+          cp --sparse=always /images/android/redroid16/vendor.img run/vendor.img
+          node scripts/make-data-template.mjs /images/android/redroid16/data-preboot.img run/data-redroid16-preboot-3.kwsparse.gz'
+pnpm run dev
+```
 
 redroid16-images.sh refuses to overwrite an existing tree. A tree made
 before redroid-scanout needs, in /src/android/redroid16: `mkdir -m 0755
@@ -572,6 +602,38 @@ Tried and left out, measured in Node with alternating boots:
 
 Single boots vary by 20 s or more when the host is busy, so the numbers in
 this list come from runs on an idle host, one boot at a time.
+
+### Unkernel e33fa0c (2026-12-08)
+
+The SDK opens the read-only disk images in parallel. The dev server and
+the hosted service worker already return the byte ranges it checks.
+Undroid still revalidates `kernel.wasm` because that URL stays the same
+between releases.
+
+The rebuilt kernel supports Arm dot-product instructions and FJCVTZS.
+In Node, secondary CPUs can read local, read-only disk images directly.
+The browser still reads its disks over HTTP. The Android kernel keeps
+SELinux as its configured security module. In the booted guest,
+`/sys/fs/selinux/enforce` reads `0` and Android's `getenforce` reports
+`Disabled`. Undroid's boot and app launch scripts do not install Landlock
+rulesets.
+
+Swap stays off at boot. To try compressed RAM swap with the SDK, pass
+`zram: 64` to `createKernel()` for a 64 MiB device. The corresponding
+Unkernel CLI flag is `--zram=64`. Check `/proc/swaps` in the guest.
+
+### Unkernel 8a09fc1 (2026-12-07)
+
+Linux 7.3.8 brings secondary CPUs online after early boot. Undroid starts
+Android through the SDK's `vm.exec()`, which waits for those CPUs. For an
+early console program that needs them immediately, add `kw.smp=boot` to
+the kernel command line. The page sets `aslr: true` to keep Android apps'
+address layouts randomized. The equivalent upstream CLI flag is `--aslr`.
+
+The larger data TLB and expanded AArch64 JIT come with the rebuilt kernel.
+The SDK uses SIMD automatically for sparse disk scans, framebuffer conversion
+and packet checksums where supported. The kernel also supports snapshots
+while a cgroup is frozen. Undroid's checkpoints still save the data disk.
 
 ### unkernel b033dc7 (2026-12-03)
 

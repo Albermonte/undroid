@@ -46,6 +46,8 @@ test("agent tools: status before boot and shell after", async ({ page }) => {
 	const sdk = await shell(page, { cmd: "getprop ro.build.version.sdk" });
 	expect(sdk.exitCode).toBe(0);
 	expect(sdk.stdout.trim()).toBe("36");
+	expect((await shell(page, { cmd: "cat /proc/sys/kernel/randomize_va_space" })).stdout.trim()).toBe("2");
+	expect((await shell(page, { cmd: "cat /sys/devices/system/cpu/online" })).stdout.trim()).toBe("0-3");
 	expect((await shell(page, { cmd: "exit 3" })).exitCode).toBe(3);
 	expect((await shell(page, { cmd: "exit 124" })).exitCode).toBe(124);
 	expect(await shellError(page, { cmd: "sleep 30", timeoutS: 2 })).toMatch(/^TIMEOUT/);
@@ -430,14 +432,15 @@ test("install an APK from an upload, launch it, uninstall it", async ({ page }) 
 	expect(first.ok).toBe(true);
 	expect(first.pkg).toMatch(/^[A-Za-z0-9_.]+$/);
 	expect((await call(page, "launch", { pkg: first.pkg })).component).toContain(`${first.pkg}/`);
-	expect((await installUpload()).pkg).toBe(first.pkg);
 
 	const installedLines = async () => ((await page.locator("#log").textContent()) ?? "").split("\n").filter((l) => l.includes(`apk: Installed ${name}`)).length;
 	const before = await installedLines();
 	await page.setInputFiles("#apk-file", testApk);
-	await expect(page.locator("#apk-status")).toHaveText(`Installed ${name}`, { timeout: 120_000 });
-	await page.waitForTimeout(3000);
-	expect(await installedLines()).toBe(before + 1);
+	await expect.poll(installedLines, { timeout: 120_000 }).toBe(before + 1);
+	await expect(page.locator("#apk-status")).toHaveText(`Installed ${name}`);
+	// Both inputs use the same install queue. Wait for any duplicate picker install to finish.
+	expect((await installUpload()).pkg).toBe(first.pkg);
+	expect(await installedLines()).toBe(before + 2);
 
 	expect((await call(page, "uninstall", { pkg: first.pkg })).ok).toBe(true);
 	expect((await shell(page, { cmd: `pm path ${first.pkg}` })).exitCode).not.toBe(0);
