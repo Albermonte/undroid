@@ -15,6 +15,7 @@ import { createServer } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { newNonce, pageCsp } from "../cloudflare/csp.js";
+import { serveFdroid } from "./fdroid.mjs";
 import { attachWisp } from "./wisp-node.mjs";
 
 const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -166,6 +167,10 @@ function missing() {
 
 const server = createServer((req, res) => {
 	const url = new URL(req.url || "/", "http://127.0.0.1");
+	if (url.pathname.startsWith("/fdroid/") || url.pathname === "/fdroid-catalog.json") {
+		void serveFdroid(url.pathname, req.method, res);
+		return;
+	}
 	if (req.method !== "GET" && req.method !== "HEAD") {
 		res.writeHead(405, isolation);
 		res.end();

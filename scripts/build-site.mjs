@@ -10,6 +10,7 @@ import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFi
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { fdroidCatalog } from "./fdroid.mjs";
 import { siteInputs } from "./images.mjs";
 import { minifyModule } from "./minify.mjs";
 import { withOriginTrial } from "./origin-trial.mjs";
@@ -49,6 +50,7 @@ for (const [name, value] of [["POSTHOG_PROJECT_TOKEN", POSTHOG_PROJECT_TOKEN], [
 	if (!value) console.warn(`${name} variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once ${name} is configured`);
 const pageText = [
 	"index.html",
+	"bridge.html",
 	"robots.txt",
 	"sitemap.xml",
 	"llms.txt",
@@ -57,6 +59,8 @@ const pageText = [
 ];
 const pageBin = [
 	"android.js",
+	"fdroid.js",
+	"relay-notice.js",
 	"agent",
 	"computer",
 	"screen.js",
@@ -85,6 +89,7 @@ for (const f of pageText) {
 console.log(process.env.WEBMCP_OT_TOKEN ? "WebMCP origin trial token on" : "WebMCP origin trial token skipped (set WEBMCP_OT_TOKEN)");
 console.log(CF_BEACON_TOKEN ? "web analytics beacon on" : "web analytics beacon skipped (set CF_BEACON_TOKEN)");
 for (const f of pageBin) copy(join(page, f), f);
+copy(await fdroidCatalog(), "fdroid-catalog.json");
 
 // The SDK: the browser side only (no type declarations, no Node or CLI
 // entry points, no bundled kernel — the page ships kernel.wasm instead)

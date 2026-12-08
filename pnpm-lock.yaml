@@ -9,11 +9,11 @@ importers:
   .:
     dependencies:
       unkernel:
-        specifier: 0.3.0-261207-8a09fc1
-        version: 0.3.0-261207-8a09fc1
+        specifier: 0.3.0-261208-e33fa0c
+        version: 0.3.0-261208-e33fa0c
       wland:
-        specifier: 0.1.0-261205-78e4556
-        version: 0.1.0-261205-78e4556
+        specifier: 0.1.0-261208-e72f4c9
+        version: 0.1.0-261208-e72f4c9
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -1109,8 +1109,8 @@ packages:
   unenv@2.0.0-rc.24:
     resolution: {integrity: sha512-i7qRCmY42zmCwnYlh9H2SvLEypEFGye5iRmEMKjcGi7zk9UquigRjFtTLz0TYqr0ZGLZhaMHl/foy1bZR+Cwlw==}
 
-  unkernel@0.3.0-261207-8a09fc1:
-    resolution: {integrity: sha512-pXLZpIPHhQfMClvpg0KJagcWKMX9lC5vQh2CfOQX0f9EnUZqjhkfsx5N11qF9SvEcFVOkM4K1dx533p3/ESMCw==}
+  unkernel@0.3.0-261208-e33fa0c:
+    resolution: {integrity: sha512-6+to7Y3fOcTYrIeR5dzPgK3lRAcPTcl1NeNhL39yTIuWvCXGcv9DSfIYG0dAMlgvGYcsYO5afTVQcGSrYNs0CQ==}
     engines: {node: '>=24'}
     hasBin: true
 
@@ -1132,8 +1132,8 @@ packages:
     engines: {node: '>= 8'}
     hasBin: true
 
-  wland@0.1.0-261205-78e4556:
-    resolution: {integrity: sha512-1NLpHUPtD9xZ22xXcwaJkCwRQSvpKo0YM7wzFo3TP5gE76ml355L8bL0yrdP/DezoXnTAvXyeC+nOFPexPKmUg==}
+  wland@0.1.0-261208-e72f4c9:
+    resolution: {integrity: sha512-39fQYg5H8MpqIjk5wNiKUWgLmUt7lDdP6awqsVP3YmWY7tATM5pJkilF0efVVWQyQfmyuisKUgXj7+eVpdcvzw==}
     engines: {node: '>=18'}
     hasBin: true
 
@@ -2085,7 +2085,7 @@ snapshots:
     dependencies:
       pathe: 2.0.3
 
-  unkernel@0.3.0-261207-8a09fc1: {}
+  unkernel@0.3.0-261208-e33fa0c: {}
 
   uri-js@4.4.1:
     dependencies:
@@ -2104,7 +2104,7 @@ snapshots:
     dependencies:
       isexe: 2.0.0
 
-  wland@0.1.0-261205-78e4556: {}
+  wland@0.1.0-261208-e72f4c9: {}
 
   word-wrap@1.2.5: {}
 

@@ -7,6 +7,7 @@
 - [wland](https://github.com/pithings/wland): Wayland frames in the page.
 - [redroid](https://github.com/remote-android/redroid-doc): the Android 16 system and vendor images, built from [AOSP](https://source.android.com/). `redroid-scanout` speaks the stream protocol of redroid's composer.
 - [microG](https://microg.org/) ([GmsCore](https://github.com/microg/GmsCore)): GmsCore and Companion, in place of Google Play services.
+- The system image includes F-Droid 2.0.3, licensed under GPL-3.0-or-later. [Corresponding source](https://f-droid.org/repo/org.fdroid.fdroid_2000053_src.tar.gz)
 - [Apktool](https://apktool.org/): takes services.jar apart and puts it back together for the patches.
 - The [Android common kernel](https://android.googlesource.com/kernel/common/): xt_quota2 (patch 0006) and the memfd ashmem shim (patch 0012).
 - The [Linux kernel](https://kernel.org/), which the patches under `patches/kernel/` change.

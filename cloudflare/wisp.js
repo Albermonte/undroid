@@ -20,6 +20,8 @@ import { blockedIp, parseIp } from "./ip.js";
 
 const T_CONNECT = 1, T_DATA = 2, T_CONTINUE = 3, T_CLOSE = 4;
 const R_NORMAL = 0x02, R_NETWORK = 0x03, R_INVALID = 0x41, R_UNREACHABLE = 0x42, R_TIMEOUT = 0x43, R_BLOCKED = 0x48, R_THROTTLED = 0x49;
+// Private close reason surfaced by the SDK as "wisp: close reason 0xcf".
+const R_CLOUDFLARE = 0xcf;
 const S_TCP = 0x01;
 /** Packets the client may send on a stream before it must wait for CONTINUE. */
 const BUFFER = 128;
@@ -55,7 +57,7 @@ export function blockedHost(host) {
  * for message, close and error). `connect({ hostname, port })` opens a TCP
  * socket shaped like Cloudflare's: opened, readable, writable, close().
  */
-export function wispSession(ws, connect, { maxStreams = 4 * MAX_STREAMS, sessionBytes = SESSION_BYTES } = {}) {
+export function wispSession(ws, connect, { maxStreams = 4 * MAX_STREAMS, sessionBytes = SESSION_BYTES, cloudflareDenied = null } = {}) {
 	const streams = new Map();
 	let bytes = 0;
 	let closed = false;
@@ -120,19 +122,28 @@ export function wispSession(ws, connect, { maxStreams = 4 * MAX_STREAMS, session
 		if (kind !== S_TCP) return send(packet(T_CLOSE, id, Uint8Array.of(R_INVALID)));
 		if (!host || port === 0 || BLOCKED_PORTS.has(port) || blockedHost(host)) return send(packet(T_CLOSE, id, Uint8Array.of(R_BLOCKED)));
 		if (streams.size >= maxStreams) return send(packet(T_CLOSE, id, Uint8Array.of(R_THROTTLED)));
-		const st = { socket: null, chain: null, written: 0, pending: 0 };
+		const st = { socket: null, chain: null, written: 0, pending: 0, failing: false, opened: false };
 		streams.set(id, st);
+		const failed = async (error, reason) => {
+			if (st.failing || streams.get(id) !== st) return;
+			st.failing = true;
+			const edge = cloudflareDenied && reason !== R_TIMEOUT && await cloudflareDenied(host, error, !st.opened);
+			if (streams.get(id) === st) finish(id, edge ? R_CLOUDFLARE : reason);
+		};
 		let socket;
 		try {
 			socket = connect({ hostname: host, port }, { allowHalfOpen: false });
-		} catch {
-			return finish(id, R_UNREACHABLE);
+		} catch (error) {
+			return failed(error, R_UNREACHABLE);
 		}
 		st.socket = socket;
 		const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), CONNECT_TIMEOUT_MS));
 		const opened = Promise.race([socket.opened, timeout]);
 		const writer = socket.writable.getWriter();
-		st.chain = opened.then(() => {});
+		st.chain = opened.then(() => { st.opened = true; }, async (error) => {
+			await failed(error, /timeout/.test(String(error?.message)) ? R_TIMEOUT : R_UNREACHABLE);
+			throw error;
+		});
 		st.chain.catch(() => {});
 		opened.then(async () => {
 			// socket -> page
@@ -147,13 +158,14 @@ export function wispSession(ws, connect, { maxStreams = 4 * MAX_STREAMS, session
 				}
 			}
 			finish(id, R_NORMAL);
-		}).catch((e) => finish(id, /timeout/.test(String(e?.message)) ? R_TIMEOUT : streams.has(id) && st.written === 0 ? R_UNREACHABLE : R_NETWORK));
+		}).catch((e) => failed(e, /timeout/.test(String(e?.message)) ? R_TIMEOUT : st.written === 0 ? R_UNREACHABLE : R_NETWORK));
+		st.failed = failed;
 		st.writer = writer;
 	}
 
 	function write(id, payload) {
 		const st = streams.get(id);
-		if (!st) return;
+		if (!st || st.failing) return;
 		count(payload.length);
 		st.pending++;
 		// page -> socket, in order; more credit after each quarter of the buffer
@@ -162,6 +174,6 @@ export function wispSession(ws, connect, { maxStreams = 4 * MAX_STREAMS, session
 			st.written++;
 			st.pending--;
 			if (st.written % (BUFFER / 4) === 0) send(packet(T_CONTINUE, id, u32(Math.max(0, BUFFER - st.pending))));
-		}).catch(() => finish(id, R_NETWORK));
+		}).catch((e) => st.failed(e, R_NETWORK));
 	}
 }

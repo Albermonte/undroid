@@ -401,7 +401,7 @@ they carry microG's own (and so boot does not wait for the keyguard, see
 
 ```sh
 docker/redroid16-images.sh      # android/redroid16: rootfs, sys-stage, system.img, vendor.img, data.img
-docker/microg/fetch.sh          # apktool, the microG APKs and Aurora Store into .build/dl, SHA-256 pinned
+docker/microg/fetch.sh          # apktool, microG, Aurora Store and F-Droid into .build/dl, SHA-256 pinned
 docker build -t undroid-microg-tools -f docker/microg-tools.Dockerfile docker
 docker run --rm -v unkernel-work:/src -v "$PWD/.build/dl:/dl:ro" -v "$PWD/docker/microg:/m:ro" \
   undroid-microg-tools sh /m/build.sh      # android/redroid16/system-microg.img
@@ -581,6 +581,25 @@ Tried and left out, measured in Node with alternating boots:
 Single boots vary by 20 s or more when the host is busy, so the numbers in
 this list come from runs on an idle host, one boot at a time.
 
+### Unkernel e33fa0c (2026-12-08)
+
+The SDK opens the read-only disk images in parallel. The dev server and
+the hosted service worker already return the byte ranges it checks.
+Undroid still revalidates `kernel.wasm` because that URL stays the same
+between releases.
+
+The rebuilt kernel supports Arm dot-product instructions and FJCVTZS.
+In Node, secondary CPUs can read local, read-only disk images directly.
+The browser still reads its disks over HTTP. The Android kernel keeps
+SELinux as its configured security module. In the booted guest,
+`/sys/fs/selinux/enforce` reads `0` and Android's `getenforce` reports
+`Disabled`. Undroid's boot and app launch scripts do not install Landlock
+rulesets.
+
+Swap stays off at boot. To try compressed RAM swap with the SDK, pass
+`zram: 64` to `createKernel()` for a 64 MiB device. The corresponding
+Unkernel CLI flag is `--zram=64`. Check `/proc/swaps` in the guest.
+
 ### Unkernel 8a09fc1 (2026-12-07)
 
 Linux 7.3.8 brings secondary CPUs online after early boot. Undroid starts
@@ -630,6 +649,10 @@ Worker's session code (`cloudflare/wisp.js`). In Chrome through the dev server,
 boot_completed came 41.6 s after the page opened, the network was VALIDATED, and
 `android-net.sh` got `HTTP/1.0 204` from connectivitycheck.gstatic.com. NTP
 still fails, because it uses UDP.
+
+### F-Droid
+
+The image includes F-Droid 2.0.3 in `/product/app/FDroid` with its ARM64 library. The build checks the official APK's SHA-256 and signing certificate. F-Droid uses Android's standard installation confirmation. The web catalog can install apps through the browser when the guest's connection is blocked.
 
 ### Aurora Store (2026-12-03)
 

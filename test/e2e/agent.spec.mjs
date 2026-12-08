@@ -137,6 +137,13 @@ test("agent tools: launch Settings, read its tree, tap, go home", async ({ page 
 	await page.goto("/");
 	await waitReady(page);
 
+	await expect.poll(async () => {
+		const { nodes } = await call(page, "ui_tree");
+		const aurora = nodes.find((node) => node.text === "Aurora Store");
+		const fdroid = nodes.find((node) => node.text === "F-Droid");
+		return !!(aurora && fdroid && fdroid.bounds[1] === aurora.bounds[1] && fdroid.bounds[2] === aurora.bounds[0]);
+	}, { timeout: 60_000 }).toBe(true);
+
 	expect((await call(page, "launch", { pkg: "com.android.settings" })).component).toContain("com.android.settings/");
 	let network = null;
 	await expect

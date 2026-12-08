@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Download what build.sh reads from .build/dl, checked against pinned SHA-256s:
 # apktool, microG 0.3.18.252432 (GmsCore and Companion), microG's GsfProxy
-# 0.1.0 and Aurora Store 4.8.5 (its preload build, made for system images).
+# 0.1.0, Aurora Store 4.8.5 (preload build) and F-Droid 2.0.3.
 #   docker/microg/fetch.sh
 set -eu
 cd "$(dirname "$0")/../.."
@@ -32,3 +32,5 @@ get microg/GsfProxy-0.1.0.apk https://github.com/microg/GsfProxy/releases/downlo
 	86891b174301f06a1c84187b545a0a2a57044c6b768f3e84e865908743349692
 get aurora/AuroraStore-preload-4.8.5.apk $AURORA/AuroraStore-preload-4.8.5.apk \
 	fb9697d1dd0a82786093d8f8c4c88452852a80afa12ac0ebb03510b0bbb4416c
+get fdroid/org.fdroid.fdroid_2000053.apk https://f-droid.org/repo/org.fdroid.fdroid_2000053.apk \
+	dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959

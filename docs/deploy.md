@@ -20,3 +20,5 @@ The adb helper ships to npm as `@undroid-run/bridge`, so visitors run `npx @undr
 pnpm run bridge:pack
 npm publish .build/bridge
 ```
+
+The build downloads F-Droid's repository index, checks it against the SHA-256 in the official entry file, and publishes a searchable catalog for Android 16 on ARM64. Rebuild to refresh it. The local dev server generates the same catalog on first use. APKs stream on demand through `/fdroid/` and the page checks each APK's size and SHA-256 before installation.
