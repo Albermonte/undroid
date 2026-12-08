@@ -469,13 +469,14 @@ in place of `--disk android/redroid16/data.img`. At the Alpine prompt, run
 and shutdown before exporting the template. A failed pre-boot prints the
 reason and exits with status 1.
 
-From the repo root, export the template. The page also reads `run/kernel.wasm`,
-`run/base.cpio`, `run/system.img` (the `system-microg.img` built above)
-and `run/vendor.img`.
+From the repo root, copy the Android images alongside the kernel and initramfs
+in `run/`, then export the data template.
 
 ```sh
 docker run --rm -v unkernel-work:/images:ro -v "$PWD:/repo" -w /repo undroid-kernel-build \
-  node scripts/make-data-template.mjs /images/android/redroid16/data-preboot.img run/data-redroid16-preboot-3.kwsparse.gz
+  sh -ec 'cp --sparse=always /images/android/redroid16/system-microg.img run/system.img
+          cp --sparse=always /images/android/redroid16/vendor.img run/vendor.img
+          node scripts/make-data-template.mjs /images/android/redroid16/data-preboot.img run/data-redroid16-preboot-3.kwsparse.gz'
 pnpm run dev
 ```
 
