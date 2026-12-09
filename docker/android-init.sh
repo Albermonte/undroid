@@ -4,9 +4,11 @@
 # root android-chroot.sh assembles, with a minimal /vendor, then report how
 # far the boot got: init's log, the running processes, properties, services.
 #   android-init.sh [seconds]   (how long to let it boot, default 60)
+#   REPORT=0 android-init.sh    (no report: run until init ends, then say why)
 WAIT=${1:-60}
 A=/android
-/mnt/host/android-chroot.sh none >/dev/null 2>&1
+/mnt/host/android-chroot.sh none
+[ -x $A/system/bin/init ] || { echo "android-init.sh: no Android init at $A/system/bin/init (is system.img attached?)"; exit 1; }
 if [ "${UNDROID_UNTRUSTED_DATA:-0}" = 1 ]; then
 	grep -q "^/dev/[^ ]* $A/data ext4 " /proc/mounts || { echo "untrusted data disk did not mount"; exit 5; }
 	rm -rf $A/data/misc/undroid-webview.path $A/data/system/environ/classpath
@@ -367,6 +369,13 @@ env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin unshare -p -f -m -u sh -c "{ [ -w /pro
 	exec /system/bin/init ${INIT_STAGE:-selinux_setup}" </dev/null >/tmp/init.out 2>&1 &
 INIT=$!
 /mnt/host/android-verify-watch.sh </dev/null >/tmp/verify-watch.log 2>&1 &
+if [ "${REPORT:-1}" = 0 ]; then
+	wait $INIT
+	ended=$?
+	last=$(tail -n 1 /tmp/init.out)
+	echo "android-init.sh: Android's init ended (exit $ended)${last:+: $last}"
+	exit 1
+fi
 i=0
 while [ $i -lt $WAIT ] && kill -0 $INIT 2>/dev/null; do sleep 5; i=$((i + 5)); done
 kill -0 $INIT 2>/dev/null && echo "=== init still running after ${i}s" || echo "=== init exited after ${i}s"

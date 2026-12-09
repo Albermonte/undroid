@@ -8,11 +8,10 @@
 // canvas.
 //
 // Query: cpus= (2 or 4, default 4), mem= (MiB, 1024 or 2048, default 2048),
-// wait= (seconds android-init.sh waits, 1800), idle=1 (draw the page, do not
-// boot), net=0 (no relay; default on), screen= (a preset id from
-// SCREEN_PRESETS in screen.js, default 360x640, or any portrait WxH@DPI in
-// pixels), px=exact (a preset's real pixels and density; default scaled,
-// 540 px wide),
+// idle=1 (draw the page, do not boot), net=0 (no relay; default on), screen=
+// (a preset id from SCREEN_PRESETS in screen.js, default 360x640, or any
+// portrait WxH@DPI in pixels), px=exact (a preset's real pixels and density;
+// default scaled, 540 px wide),
 // sound=0 (no sound card), wayland=0, data=idb and nettest= (tests), and autotap= and installapk=
 // (tests, on a local dev server started with UNDROID_TEST_HOOKS=1).
 import { mountFdroid } from "./fdroid.js";
@@ -1040,7 +1039,7 @@ async function beforeFirstReady(exec, backend) {
 		clearUntrusted(local, backend);
 		return true;
 	}
-	ui.error("Checkpoint restore failed", WEBVIEW_LEFT);
+	if (readiness.phase === "booting") ui.error("Checkpoint restore failed", WEBVIEW_LEFT);
 	return false;
 }
 
@@ -1379,13 +1378,14 @@ async function main() {
 		if (watching()) setTimeout(watchBoot, noinit ? 2_000 : text.trim() ? 0 : 10_000);
 	};
 	setTimeout(watchBoot, 8_000);
-	const wait = Number(q.get("wait") || 1800);
 	const untrustedEnv = local && isUntrusted(local, backend) ? "UNDROID_UNTRUSTED_DATA=1 " : "";
-	exec(`${untrustedEnv}LOG_LINES=1 ANDROID_WAYLAND=${useWayland ? 1 : 0} REDROID_DPI=${screenSize.dpi} /mnt/host/android-init.sh ${wait} > /tmp/init-report.txt 2>&1`)
+	exec(`${untrustedEnv}REPORT=0 ANDROID_WAYLAND=${useWayland ? 1 : 0} REDROID_DPI=${screenSize.dpi} /mnt/host/android-init.sh > /tmp/init-report.txt 2>&1; ended=$?; tail -n 1 /tmp/init-report.txt; exit $ended`)
 		.then((r) => {
-			log(`android-init.sh ended: exit ${r.exitCode}`);
+			const why = r.stdout.trim() || `android-init.sh: exit ${r.exitCode}`;
+			log(`android-init.sh ended: exit ${r.exitCode}: ${why}`);
 			if (r.exitCode === SCRUB_FAILED) ui.error("Checkpoint restore failed", SCRUB_LEFT);
-			if (r.exitCode === MOUNT_FAILED) ui.error("Checkpoint restore failed", DATA_UNMOUNTED);
+			else if (r.exitCode === MOUNT_FAILED) ui.error("Checkpoint restore failed", DATA_UNMOUNTED);
+			else ui.error(readiness.phase === "ready" ? "Android stopped" : "Android could not start", why);
 		}).catch((e) => log(`init: ${e}`));
 	vm.gl?.ready?.then((r) => log(`GL renderer: ${r}`)).catch((e) => log(`GL: ${e}`));
 }

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { haveImages, images, watchErrors } from "./android-fixture.mjs";
+import { haveImages, images, waitReady, watchErrors } from "./android-fixture.mjs";
 
 test("draws the page without booting", async ({ page }) => {
 	const errors = watchErrors(page);
@@ -284,6 +284,12 @@ test("boots Android at a chosen screen size", async ({ page }) => {
 	expect(errors).toEqual([]);
 });
 
+/** @param {import("@playwright/test").Page} page @param {string} after */
+const afterChroot = (page, after) => page.route("**/scripts/android-chroot.sh", async (route) => {
+	const response = await route.fetch();
+	await route.fulfill({ response, body: `${await response.text()}\n${after}\n` });
+});
+
 test("a guest file the server does not have stops the boot", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
 	test.setTimeout(300_000);
@@ -292,4 +298,34 @@ test("a guest file the server does not have stops the boot", async ({ page }) =>
 	await expect(page.locator("#error-title")).toHaveText("Android could not start", { timeout: 240_000 });
 	await expect(page.locator("#error-text")).toHaveText("./scripts/android-chroot.sh: HTTP 404");
 	await expect(page.locator("#boot")).toBeHidden();
+});
+
+test("the page says when Android's init is missing", async ({ page }) => {
+	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+	test.setTimeout(300_000);
+	await afterChroot(page, "mount -t tmpfs tmpfs /android/system/bin");
+	await page.goto("/");
+	await expect(page.locator("#error-title")).toHaveText("Android could not start", { timeout: 240_000 });
+	await expect(page.locator("#error-text")).toHaveText("android-init.sh: no Android init at /android/system/bin/init (is system.img attached?)");
+	await expect(page.locator("#boot")).toBeHidden();
+});
+
+test("the page says when Android's init ends", async ({ page }) => {
+	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+	test.setTimeout(300_000);
+	await afterChroot(page, "printf '#!/nowhere/sh\\n' > /tmp/broken-init && chmod 755 /tmp/broken-init && mount --bind /tmp/broken-init /android/system/bin/init");
+	await page.goto("/");
+	await expect(page.locator("#error-title")).toHaveText("Android could not start", { timeout: 240_000 });
+	await expect(page.locator("#error-text")).toHaveText(/^android-init\.sh: Android's init ended \(exit [1-9]\d*\): \S/);
+	await expect(page.locator("#boot")).toBeHidden();
+});
+
+test("the page says when Android stops after its boot", async ({ page }) => {
+	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+	test.setTimeout(600_000);
+	await page.goto("/");
+	await waitReady(page);
+	await page.evaluate(() => /** @type {any} */ (window).undroid.shell({ cmd: "setprop sys.powerctl reboot" }));
+	await expect(page.locator("#error-title")).toHaveText("Android stopped", { timeout: 120_000 });
+	await expect(page.locator("#error-text")).toHaveText(/^android-init\.sh: Android's init ended \(exit [1-9]\d*\)(: \S.*)?$/);
 });
