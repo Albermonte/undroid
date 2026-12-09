@@ -283,3 +283,13 @@ test("boots Android at a chosen screen size", async ({ page }) => {
 	await expect(page.locator("#log")).toContainText("screen: Physical size: 540x1200; Physical density: 210", { timeout: 60_000 });
 	expect(errors).toEqual([]);
 });
+
+test("a guest file the server does not have stops the boot", async ({ page }) => {
+	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+	test.setTimeout(300_000);
+	await page.route("**/scripts/android-chroot.sh", (route) => route.fulfill({ status: 404, body: "not found" }));
+	await page.goto("/");
+	await expect(page.locator("#error-title")).toHaveText("Android could not start", { timeout: 240_000 });
+	await expect(page.locator("#error-text")).toHaveText("./scripts/android-chroot.sh: HTTP 404");
+	await expect(page.locator("#boot")).toBeHidden();
+});

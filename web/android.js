@@ -21,6 +21,7 @@ import { checkSupport, createAudioOut, createKernel, domCodeToLinux, BTN_LEFT, o
 import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
 import { createTouchScreen } from "./touch.js";
 import { createKeyboard, KEY_CAPSLOCK } from "./keyboard.js";
+import { fetchGuestFiles } from "./guest-files.js";
 import { isolationFailure, keepStorage, supportFailure, webgl2Renderer } from "./support.js";
 import { createReadiness } from "./agent/readiness.js";
 import { AgentError, createGate, createJobs, createQueue, createRegistry } from "./agent/core.js";
@@ -1168,6 +1169,8 @@ async function main() {
 	const dataIndex = disks.findIndex((d) => d.kind === "data");
 	piecesAtStart.cutoff();
 	const showRelayNotice = relay && !throughComputer ? watchRelayNotice(document.getElementById("relay-notice")) : null;
+	const guestFiles = fetchGuestFiles(SCRIPTS);
+	guestFiles.catch(() => {});
 	ui.stage("Loading Linux kernel…", 8);
 	const keyboard = createKeyboard();
 	const vm = await createKernel({
@@ -1246,12 +1249,8 @@ async function main() {
 	boundVm = vm;
 	boundExport = () => vm.exportDisk(dataIndex);
 	// The bring-up scripts into the guest, then Android's init in the background.
-	for (const name of SCRIPTS) {
-		const res = await fetch(`./scripts/${name}`);
-		const input = name.endsWith(".gz") ? new Uint8Array(await res.arrayBuffer()) : await res.text();
-		const r = await exec(`mkdir -p /mnt/host && cat > /mnt/host/${name} && chmod 755 /mnt/host/${name}`, { input });
-		if (r.exitCode !== 0) log(`copy ${name}: exit ${r.exitCode} ${r.stderr}`);
-	}
+	const unpacked = await exec("mkdir -p /mnt/host && tar -x -f - -C /mnt/host", { input: await guestFiles });
+	if (unpacked.exitCode !== 0) throw new Error(`guest files: tar exit ${unpacked.exitCode}: ${unpacked.stderr}`);
 	readiness.set("booting");
 	wireOnDemandWebView(exec, readiness, installer, gate);
 	// installapk=URL@S (tests): install the APK at URL, on this server,
