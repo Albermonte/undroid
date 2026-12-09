@@ -20,12 +20,31 @@ sw.addEventListener("activate", (e) => {
 	})());
 });
 
+const RETRY_PAUSES_MS = [500, 1000, 2000];
+const isTransient = (status) => status >= 500 || status === 408 || status === 429;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function fetchBody(url, init) {
+	for (let tries = 0; ; tries++) {
+		const last = tries === RETRY_PAUSES_MS.length;
+		let status;
+		try {
+			const r = await fetch(url, init);
+			if (r.ok) return new Uint8Array(await r.arrayBuffer());
+			status = r.status;
+		} catch (err) {
+			if (last) throw err;
+		}
+		if (status !== undefined && (last || !isTransient(status))) throw new Error(`${url}: HTTP ${status}`);
+		await pause(RETRY_PAUSES_MS[tries]);
+	}
+}
+
 async function manifest(base) {
 	let m = manifests.get(base);
 	if (!m) {
-		m = fetch(`${base}.json`, { cache: "no-cache" }).then(async (r) => {
-			if (!r.ok) throw new Error(`${base}.json: HTTP ${r.status}`);
-			const j = await r.json();
+		m = fetchBody(`${base}.json`, { cache: "no-cache" }).then(async (bytes) => {
+			const j = await new Response(bytes).json();
 			j.zero = new Set(j.zero || []);
 			j.plain = new Set(j.plain || []);
 			prune(base, j.version).catch(() => {});
@@ -65,9 +84,7 @@ function download(url, encoded, length, waitUntil) {
 	let p = inflight.get(url);
 	if (!p) {
 		p = (async () => {
-			const r = await fetch(url);
-			if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-			let bytes = new Uint8Array(await r.arrayBuffer());
+			let bytes = await fetchBody(url);
 			if (encoded) bytes = await gunzip(bytes);
 			if (bytes.length !== length) throw new Error(`${url}: ${bytes.length} bytes, not ${length}`);
 			return bytes;
