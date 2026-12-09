@@ -67,12 +67,16 @@ function fakeStore() {
 	};
 	const held = async (op) => {
 		const h = holds[op].shift();
-		if (h) await h;
+		if (!h) return;
+		h.reached();
+		await h.promise;
 	};
 	return {
 		files,
 		hold(op, promise) {
-			holds[op].push(promise);
+			const reached = deferred();
+			holds[op].push({ promise, reached: reached.resolve });
+			return reached.promise;
 		},
 		list: () =>
 			inOrder(async () =>
@@ -457,9 +461,9 @@ test("an upload restore whose prepare outlives its limit keeps the upload", asyn
 	uploads.set("u1", new File([await checkpointBlob()], "one.undroid-checkpoint"));
 	t.mock.timers.enable({ apis: ["setTimeout"] });
 	const put = deferred();
-	store.hold("put", put.promise);
+	const putReached = store.hold("put", put.promise);
 	const first = assert.rejects(registry.call("checkpoint_restore", { uploadId: "u1", confirm: "replace" }), is("GUEST_ERROR"));
-	for (let i = 0; i < 30; i++) await flush();
+	await putReached;
 	t.mock.timers.tick(60_000);
 	await first;
 	assert.equal(gate.closed, false);
