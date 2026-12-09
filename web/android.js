@@ -19,6 +19,7 @@ import { mountFdroid } from "./fdroid.js";
 import { watchRelayNotice } from "./relay-notice.js";
 import { checkSupport, createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse, resetDataDisk, gzipBlob, importDataDisk } from "./sdk/web.mjs";
 import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
+import { createTouchScreen } from "./touch.js";
 import { BROWSERS, keepStorage, supportFailure, webgl2Renderer } from "./support.js";
 import { createReadiness } from "./agent/readiness.js";
 import { AgentError, createGate, createJobs, createQueue, createRegistry } from "./agent/core.js";
@@ -170,31 +171,39 @@ function wireInput(vm, canvas) {
 		const r = canvas.getBoundingClientRect();
 		return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
 	};
-	let down = false;
+	const pointer = (e) => {
+		const [x, y] = at(e);
+		return { id: e.pointerId, button: e.button, buttons: e.buttons, x, y };
+	};
+	const touch = createTouchScreen({
+		moveTo: (x, y) => ev()?.moveTo(x, y),
+		finger: (down) => ev()?.tabletButton(BTN_LEFT, down),
+		back: () => {
+			ev()?.key(KEY_BACK, true);
+			ev()?.key(KEY_BACK, false);
+		},
+	});
+	const onOverlay = (e) => e.target instanceof Element && e.target.closest("button, #relay-notice") !== null;
 	canvas.addEventListener("pointerdown", (e) => {
-		if (e.target instanceof Element && e.target.closest("button, #relay-notice")) return;
+		if (onOverlay(e)) return;
 		if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-		canvas.setPointerCapture(e.pointerId);
-		down = true;
-		ev()?.moveTo(...at(e));
-		ev()?.tabletButton(BTN_LEFT, true);
+		if (touch.down(pointer(e))) canvas.setPointerCapture(e.pointerId);
 		e.preventDefault();
 	});
-	canvas.addEventListener("pointermove", (e) => {
-		if (down) ev()?.moveTo(...at(e));
+	canvas.addEventListener("pointermove", (e) => touch.move(pointer(e)));
+	canvas.addEventListener("pointerup", (e) => touch.up(pointer(e)));
+	canvas.addEventListener("pointercancel", (e) => touch.lift(e.pointerId));
+	canvas.addEventListener("lostpointercapture", (e) => touch.lift(e.pointerId));
+	canvas.addEventListener("contextmenu", (e) => {
+		if (!onOverlay(e)) e.preventDefault();
 	});
-	const up = (e) => {
-		if (!down) return;
-		down = false;
-		ev()?.moveTo(...at(e));
-		ev()?.tabletButton(BTN_LEFT, false);
-	};
-	canvas.addEventListener("pointerup", up);
-	canvas.addEventListener("pointercancel", up);
 	canvas.addEventListener("wheel", (e) => {
 		ev()?.tabletWheel(e.deltaY < 0 ? 1 : -1);
 		e.preventDefault();
 	}, { passive: false });
+	document.addEventListener("visibilitychange", () => {
+		if (document.hidden) touch.lift();
+	});
 	const keys = { Escape: KEY_BACK };
 	const devtoolsKeys = ["KeyI", "KeyJ", "KeyC", "KeyK"];
 	const browserShortcut = (e) => e.metaKey || e.code === "F12" || (e.ctrlKey && e.shiftKey && devtoolsKeys.includes(e.code));
@@ -215,6 +224,7 @@ function wireInput(vm, canvas) {
 		});
 	}
 	addEventListener("blur", () => {
+		touch.lift();
 		for (const code of held) ev()?.key(code, false);
 		held.clear();
 	});

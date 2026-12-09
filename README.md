@@ -18,7 +18,7 @@ Tested in Chrome. The page needs WebGL 2 and cross-origin isolation, which the s
 - [x] Search F-Droid apps on the page and install a verified APK directly into Android.
 - [x] Get apps from Google Play through Aurora Store, or drop an arm64 `.apk`, `.apkm`, `.xapk` or `.apks` file onto the phone.
 - [x] Open web content inside Android apps with the built-in Android System WebView.
-- [x] Tap and swipe with touch or a mouse, type with your keyboard, and press Esc to go back.
+- [x] Tap and swipe with touch or a mouse, type with your keyboard, and press Esc or right-click to go back.
 - [x] Pick a phone's screen size and density, set a custom portrait size, and choose how much CPU and RAM Android gets.
 - [x] Keep installed apps and settings between visits. Save a named checkpoint in the browser or export it to a file for later restore.
 - [x] Load disk images on demand and reuse cached pieces on later visits. Follow startup in the boot log.

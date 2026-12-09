@@ -253,6 +253,15 @@ test("boots Android to boot_completed", async ({ page }) => {
 		return down.defaultPrevented;
 	}));
 	expect(keptByPage, "browser shortcuts reach the browser; other keys go to Android").toEqual([false, false, false, true]);
+	const screenKeeps = await page.evaluate(() => {
+		const box = document.getElementById("screen-box");
+		const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+		box.dispatchEvent(menu);
+		const wheel = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 30 });
+		box.dispatchEvent(wheel);
+		return [menu.defaultPrevented, wheel.defaultPrevented];
+	});
+	expect(screenKeeps, "the screen keeps right clicks and the wheel from the page").toEqual([true, true]);
 });
 
 test("boots Android at a chosen screen size", async ({ page }) => {
