@@ -13,11 +13,11 @@
 // SCREEN_PRESETS in screen.js, default 360x640, or any portrait WxH@DPI in
 // pixels), px=exact (a preset's real pixels and density; default scaled,
 // 540 px wide),
-// wayland=0, data=idb and nettest= (tests), and autotap= and installapk=
+// sound=0 (no sound card), wayland=0, data=idb and nettest= (tests), and autotap= and installapk=
 // (tests, on a local dev server started with UNDROID_TEST_HOOKS=1).
 import { mountFdroid } from "./fdroid.js";
 import { watchRelayNotice } from "./relay-notice.js";
-import { checkSupport, createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse, resetDataDisk, gzipBlob, importDataDisk } from "./sdk/web.mjs";
+import { checkSupport, createAudioOut, createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse, resetDataDisk, gzipBlob, importDataDisk } from "./sdk/web.mjs";
 import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
 import { createTouchScreen } from "./touch.js";
 import { BROWSERS, keepStorage, supportFailure, webgl2Renderer } from "./support.js";
@@ -155,7 +155,7 @@ addEventListener("unhandledrejection", (e) => log(`error: ${e.reason?.stack || e
 
 const SCRIPTS = ["android-chroot.sh", "android-init.sh", "android-boot.sh", "android-hwc.sh", "android-gfx.sh", "android-vintf.sh", "android-crash.sh",
 	"android-net.sh", "android-timeline.sh", "android-install.sh", "android-verify-watch.sh", "android-webview.sh", "android-fdroid-home.sh", "android-kernel-config.gz",
-	"install-webview.apk.gz"];
+	"install-webview.apk.gz", "audio.primary.undroid.so.gz"];
 // kwinput.touch=1: the tablet is a touchscreen (BTN_TOUCH, INPUT_PROP_DIRECT)
 const CMDLINE = "console=hvc0 rdinit=/init kw.user=root printk.devkmsg=on log_buf_len=16M " +
 	"selinux_permissive kwinput.touch=1";
@@ -967,6 +967,46 @@ function wireAgentChip() {
 }
 wireAgentChip();
 syncWebMcp();
+
+const SOUND_MUTED_KEY = "undroid:sound-muted";
+const audio = q.get("sound") === "0" ? null : createAudioOut({ muted: storedFlag(SOUND_MUTED_KEY), log });
+// Web Audio takes a while to start, which would cut the start of Android's
+// first sound: it starts at the visitor's first press instead
+if (audio) for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => audio.resume(), { capture: true, once: true });
+function storedFlag(key) {
+	try {
+		return local?.getItem(key) === "1";
+	} catch {
+		return false;
+	}
+}
+function wireSoundChip() {
+	const el = document.getElementById("chip-sound");
+	if (!el) return;
+	const buttons = /** @type {HTMLButtonElement[]} */ ([...el.querySelectorAll("button[data-sound]")]);
+	const show = () => {
+		const on = !!audio && !audio.muted;
+		for (const b of buttons) {
+			b.setAttribute("aria-pressed", String((b.dataset.sound === "on") === on));
+			b.disabled = !audio;
+		}
+	};
+	for (const b of buttons) {
+		b.addEventListener("click", () => {
+			if (!audio) return;
+			audio.muted = b.dataset.sound === "off";
+			analytics.capture("emulator_setting_changed", { setting: "sound", value: b.dataset.sound });
+			try {
+				if (audio.muted) local?.setItem(SOUND_MUTED_KEY, "1");
+				else local?.removeItem(SOUND_MUTED_KEY);
+			} catch {}
+			if (!audio.muted) audio.resume();
+			show();
+		});
+	}
+	show();
+}
+wireSoundChip();
 requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add("ui-live")));
 if (agentOn) console.info("Undroid agent tools are on. Call undroid.help() to list them.");
 if (screenSize.custom) {
@@ -1142,6 +1182,7 @@ async function main() {
 		shm: useWayland,
 		display: { width: screenSize.width, height: screenSize.height },
 		...(relay ? { net: { kind: "net", backend: { kind: "wisp", servers: relay } } } : {}),
+		...(audio ? { sound: audio } : {}),
 		onProgress: (progress) => {
 			if (progress.stage === "download") {
 				if (progress.what === "kernel") ui.detail(progress.done ? "Compiling Linux kernel…" : "Downloading Linux kernel…");
@@ -1170,7 +1211,13 @@ async function main() {
 	boundCapture = (o) => capture({ kmsCanvas: canvas, wl, screen: screenSize }, o);
 	void autotaps(vm);
 	// The app flushes the guest's disks on quit and when hidden (KW.sync()).
-	window.KW = { started: true, sync: (opts) => vm.sync(opts), stats: () => vm.stats(), wayland: () => ({ ...wl, activeWin: !!wl.activeWin }) };
+	window.KW = {
+		started: true,
+		sync: (opts) => vm.sync(opts),
+		stats: () => vm.stats(),
+		wayland: () => ({ ...wl, activeWin: !!wl.activeWin }),
+		sound: () => audio && { ...audio.stats(), output: audio.state, playing: audio.playing, muted: audio.muted },
+	};
 
 	// Format concise JIT and block I/O telemetry from vm.stats().
 	const fmtStats = () => {

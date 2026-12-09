@@ -608,6 +608,42 @@ Tried and left out, measured in Node with alternating boots:
 Single boots vary by 20 s or more when the host is busy, so the numbers in
 this list come from runs on an idle host, one boot at a time.
 
+### Sound (2026-12-09)
+
+The page gives the kernel a sound card (kwsnd) and plays it with the SDK's
+`createAudioOut()`. `?sound=0` boots without one. redroid's vendor image
+has the AOSP stub `audio.primary.default.so`, which plays nothing. When
+the card is there, android-init.sh mounts `audio.primary.undroid.so` over
+the stub. The page copies
+that file in with the other guest scripts. android-init.sh also gives
+`/dev/dsp` and `/dev/snd/*` to the audio group, so audioserver can open
+them.
+
+`docker/audio/audio_hw.c` is a legacy audio HAL. It plays 44.1 kHz 16-bit
+stereo, the primary output in redroid's audio policy, through the card's
+OSS device (`/dev/dsp`). The kernel holds 8 fragments of 2 KiB, about
+93 ms. Each write is 1024 frames, two whole fragments: OSS holds a
+partial fragment back and leaves it out of `SNDCTL_DSP_GETODELAY`, which
+would make the reported playback position jump back. If the card fails to
+open or write, the HAL logs it once, paces playback and drops the samples,
+and tries the card again each second. Recording returns silence.
+
+```sh
+ANDROID_NDK=~/Library/Android/sdk/ndk/30.0.16248370 docker/audio/build.sh
+```
+
+The script fetches the legacy HAL headers from AOSP android-16.0.0_r1 and
+checks them against pinned hashes. It writes
+`docker/audio.primary.undroid.so.gz` and `test/e2e/fixtures/android-tone`.
+`android-tone` (`tone.c`) plays a sine through AAudio for
+`test/e2e/sound.spec.mjs`.
+
+Browsers start Web Audio only after a gesture. The page calls `resume()` at
+the visitor's first press, so Android's first sound is not cut. A
+Playwright run on a host with load near 19 on 12 cores had two underruns
+in the first half second of a stream, then 0.1 to 0.27 s queued. That
+host was also running other sessions' browsers.
+
 ### Unkernel e33fa0c (2026-12-08)
 
 The SDK opens the read-only disk images in parallel. The dev server and

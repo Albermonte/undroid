@@ -72,6 +72,18 @@ if [ -f $A/vendor/etc/init/redroid.common.rc ]; then
 	for e in /dev/input/event*; do
 		[ -c "$e" ] && chown 0:1004 "$e" && chmod 0660 "$e"
 	done
+	# Sound: the page plays the sound card (kwsnd) with Web Audio. redroid's
+	# primary audio HAL plays nothing; audio_hw.c (docker/audio) plays the
+	# card's OSS device, which audioserver opens through the audio group
+	# (AID_AUDIO)
+	for s in /dev/dsp /dev/snd/*; do
+		[ -c "$s" ] && chown 0:1005 "$s" && chmod 0660 "$s"
+	done
+	HAL=$A/vendor/lib64/hw/audio.primary.default.so
+	if [ -c /dev/dsp ] && [ -f /mnt/host/audio.primary.undroid.so.gz ] && [ -f $HAL ] && ! grep -q " $HAL " /proc/mounts; then
+		gunzip -c /mnt/host/audio.primary.undroid.so.gz > /tmp/audio.primary.so && chmod 644 /tmp/audio.primary.so &&
+			mount --bind /tmp/audio.primary.so $HAL
+	fi
 	# slow emulated hardware: the framework scales its watchdog and ANR
 	# timeouts by ro.hw_timeout_multiplier (as Cuttlefish and the emulator do).
 	# adbd listens on vsock only: with no listen address it also opens

@@ -14,6 +14,7 @@
 | `px=exact` | the screen's real pixels and density. Default scaled: 540 px wide at the density that keeps the size in dp. |
 | `screen=WxH@DPI` | any portrait screen, in pixels and dpi (width 240-1440, height 320-3200, 120-640 dpi) |
 | `net=0` | do not attach a network relay |
+| `sound=0` | no sound card |
 | `wayland=0` | scan out through KMS instead of Wayland |
 | `idle=1` | draw the page and do not boot |
 

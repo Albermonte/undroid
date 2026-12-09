@@ -17,6 +17,25 @@ test("draws the page without booting", async ({ page }) => {
 	expect(errors).toEqual([]);
 });
 
+test("the sound switch remembers a muted phone", async ({ page }) => {
+	const sound = page.locator("#chip-sound");
+	await page.goto("/?idle=1");
+	await expect(sound.locator("[data-sound=on]")).toHaveAttribute("aria-pressed", "true");
+	await sound.locator("[data-sound=off]").click();
+	await expect(sound.locator("[data-sound=off]")).toHaveAttribute("aria-pressed", "true");
+	await page.reload();
+	await expect(sound.locator("[data-sound=off]")).toHaveAttribute("aria-pressed", "true");
+	await sound.locator("[data-sound=on]").click();
+	await page.reload();
+	await expect(sound.locator("[data-sound=on]")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("sound=0 has no sound to switch", async ({ page }) => {
+	await page.goto("/?idle=1&sound=0");
+	await expect(page.locator("#chip-sound [data-sound=on]")).toBeDisabled();
+	await expect(page.locator("#chip-sound [data-sound=off]")).toBeDisabled();
+});
+
 test("the screen picker follows the URL", async ({ page }) => {
 	const ratio = async () => {
 		const box = await page.locator("#screen-box").boundingBox();
