@@ -21,6 +21,7 @@ import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
 import { createTouchScreen } from "./touch.js";
 import { createKeyboard, KEY_CAPSLOCK } from "./keyboard.js";
 import { fetchGuestFiles } from "./guest-files.js";
+import { syncWhenHidden } from "./disk-sync.js";
 import { isolationFailure, keepStorage, supportFailure, webgl2Renderer } from "./support.js";
 import { createReadiness } from "./agent/readiness.js";
 import { AgentError, createGate, createJobs, createQueue, createRegistry } from "./agent/core.js";
@@ -1228,6 +1229,7 @@ async function main() {
 		wayland: () => ({ ...wl, activeWin: !!wl.activeWin }),
 		sound: () => audio && { ...audio.stats(), output: audio.state, playing: audio.playing, muted: audio.muted },
 	};
+	syncWhenHidden((opts) => vm.sync(opts), document, window);
 
 	// Format concise JIT and block I/O telemetry from vm.stats().
 	const fmtStats = () => {

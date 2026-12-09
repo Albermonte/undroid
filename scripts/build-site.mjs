@@ -70,6 +70,7 @@ const pageBin = [
 	"touch.js",
 	"keyboard.js",
 	"guest-files.js",
+	"disk-sync.js",
 	"sw.js",
 	"favicon.svg",
 	"og.png",
