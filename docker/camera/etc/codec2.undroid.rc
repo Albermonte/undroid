@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+# redroid's vendor leaves Codec2 off without a DMA heap, and this kernel has
+# none (docker/README.md, Recording). 851968 is the allocator bits ION 16,
+# BUFFERQUEUE 18 and BLOB 19, so linear buffers come from gralloc.
+on init
+    setprop debug.stagefright.ccodec 4
+    setprop debug.stagefright.c2-poolmask 851968
+    setprop debug.stagefright.c2inputsurface -1

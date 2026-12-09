@@ -8,6 +8,9 @@
 - [redroid](https://github.com/remote-android/redroid-doc): the Android 16 system and vendor images, built from [AOSP](https://source.android.com/). `redroid-scanout` speaks the stream protocol of redroid's composer.
 - [microG](https://microg.org/) ([GmsCore](https://github.com/microg/GmsCore)): GmsCore and Companion, in place of Google Play services.
 - [Apktool](https://apktool.org/): takes services.jar apart and puts it back together for the patches.
+- [AOSP](https://source.android.com/) (`android-16.0.0_r2`): for the camera, the camera HAL interfaces, the binder NDK headers, libcamera_metadata, and the other headers the HAL and the gralloc shim build against, copied under `docker/camera/aosp/`, the camera feature files in `docker/camera/etc/`, and `docker/camera/etc/media_profiles_V1_0.xml`, changed from the goldfish emulator's media profiles.
+- [libjpeg-turbo](https://libjpeg-turbo.org/) 3.1.4.1: the camera's JPEG encoder, linked statically into the camera HAL and `camcheck`. This software is based in part on the work of the Independent JPEG Group.
+- [libdrm](https://gitlab.freedesktop.org/mesa/drm): `android/gralloc_handle.h`, the buffer handle layout of redroid's gralloc, from AOSP's `external/libdrm`, copied under `docker/camera/aosp/external/libdrm/`.
 - The [Android common kernel](https://android.googlesource.com/kernel/common/): xt_quota2 (patch 0006) and the memfd ashmem shim (patch 0012).
 - The [Linux kernel](https://kernel.org/), which the patches under `patches/kernel/` change.
 - [Alpine Linux](https://alpinelinux.org/): the userland that starts Android's init.
@@ -18,6 +21,8 @@
 ## Licenses
 
 This project is MIT, as in [LICENSE](LICENSE), which keeps Undroid's copyright notice. A file whose `SPDX-License-Identifier` line names another license is under that one instead. The guest scripts and build helpers in `docker/` marked GPL-2.0-or-later are under the GNU GPL, version 2 or later ([LICENSES/GPL-2.0.txt](LICENSES/GPL-2.0.txt)).
+
+The AOSP files under `docker/camera/aosp/`, and the camera feature files and `media_profiles_V1_0.xml` in `docker/camera/etc/`, are under the Apache License 2.0 ([LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)), except libdrm's `docker/camera/aosp/external/libdrm/android/gralloc_handle.h`, which is MIT, with its license in the file. libjpeg-turbo is under the IJG License, the Modified (3-clause) BSD License and the zlib License. The HAL and `camcheck` use only its libjpeg API, which the IJG License covers.
 
 The fonts in `web/fonts/` (Manrope and JetBrains Mono) are under the SIL Open Font License 1.1, and their license files are in the same folder.
 

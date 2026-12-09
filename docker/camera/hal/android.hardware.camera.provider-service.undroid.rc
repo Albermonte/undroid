@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT
+service vendor.camera-provider-undroid /vendor/bin/hw/android.hardware.camera.provider-service.undroid
+    class hal
+    user cameraserver
+    group audio camera input drmrpc graphics
+    ioprio rt 4
+    task_profiles CameraServiceCapacity MaxPerformance

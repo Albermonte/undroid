@@ -72,6 +72,7 @@ if [ -f $A/vendor/etc/init/redroid.common.rc ]; then
 	for e in /dev/input/event*; do
 		[ -c "$e" ] && chown 0:1004 "$e" && chmod 0660 "$e"
 	done
+	[ -c /dev/video0 ] && chown 1000:1006 /dev/video0 && chmod 0660 /dev/video0
 	# slow emulated hardware: the framework scales its watchdog and ANR
 	# timeouts by ro.hw_timeout_multiplier (as Cuttlefish and the emulator do).
 	# adbd listens on vsock only: with no listen address it also opens

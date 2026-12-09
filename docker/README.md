@@ -739,3 +739,578 @@ install. A start right away, as Android Studio's Run does, is slow once: the
 37 MB wallet app took 11.0 s to its first frame instead of 7.0 s. Not tested
 yet: linking from undroid.run, where Chrome first asks for local network
 access, and Android Studio's debugger and inspectors.
+
+## Camera (2026-12-05)
+
+The camera's vendor pieces are built with the Android NDK in a linux/amd64
+container, without an AOSP build, and added to redroid's stock `vendor.img`.
+From scratch, in this order:
+
+```sh
+docker/redroid16-images.sh      # the stock images, in the unkernel-work volume
+mkdir -p .build/camera
+docker run --rm -v unkernel-work:/src -v "$PWD/.build/camera:/out" undroid-kernel-build \
+  cp /src/android/redroid16/vendor.img /out/vendor-stock.img
+docker/camera/fetch.sh          # NDK r30, build-tools 37, libjpeg-turbo 3.1.4.1 into .build/dl/camera, SHA-256 pinned
+docker build --platform linux/amd64 -t undroid-camera-tools -f docker/camera-tools.Dockerfile docker
+docker run --rm --platform linux/amd64 -v "$PWD/.build/dl/camera:/dl:ro" -v "$PWD/docker/camera:/c:ro" \
+  -v "$PWD/.build/camera:/out" -v "$(realpath run/system.img):/system.img:ro" \
+  undroid-camera-tools sh /c/build.sh   # .build/camera/vendor/ and .build/camera/tools/camcheck
+docker/redroid16-vendor.sh .build/camera/vendor-stock.img run/vendor.img
+pnpm exec playwright test test/e2e/camera.spec.mjs
+```
+
+When `run/vendor.img` is already the released stock image, `cp run/vendor.img
+.build/camera/vendor-stock.img` replaces the first three lines.
+
+- `build.sh` unzips the NDK and build-tools into the container on each run
+  and takes about 4.5 minutes, most of it compiling the C++ that `aidl`
+  generates. It writes `/out`: `/out/vendor/` mirrors `/vendor`, and
+  `/out/tools/camcheck` is a test tool for the guest, not part of the image.
+  It runs the HAL's host tests first and stops, before it writes anything,
+  when one fails.
+- `redroid16-vendor.sh` unpacks the stock image into a fresh stage with
+  `debugfs rdump` (modes and owners kept), applies `camera_overlay` from
+  `docker/camera/overlay.sh` and builds the image with mke2fs, sized as in
+  `redroid16-images.sh`. It writes a temporary file next to the output and
+  renames it, and refuses an output that is the input.
+- `camcheck <subcommand>` runs as root through `undroid.shell()`.
+  `camcheck gralloc` allocates and locks each format and usage the camera
+  needs, at 640x480, 1280x720 and 320x240, and prints one line for each
+  with the planes `AHardwareBuffer_lockPlanes` returns.
+- `camcheck list` prints each camera the NDK's `ACameraManager` lists, as
+  `CAMERA <id> facing=<back|front> level=<n> orientation=<n>`, then one
+  `STREAM <id> fmt=0x<hex> <w>x<h>` line per output configuration. The NDK
+  reports BLOB as 0x100 (JPEG). An empty list with exit 0 can also mean that
+  cameraserver was unreachable: `ACameraManager_getCameraIdList` returns
+  `ACAMERA_OK` with no cameras then.
+- `camcheck capture <id> <w>x<h> --frames <n> [--private] [--pause <ms>]
+  [--reconfigure <w>x<h>] [--jpeg <w>x<h> [--save <path>]]` opens a camera
+  through the NDK and repeats a preview request into a YUV `AImageReader`.
+  With `--private` it adds a `PRIVATE` reader for the GPU and reads its last
+  frame back through EGL (an `EGLImage` drawn into a framebuffer, then
+  `glReadPixels`). Each phase prints `PHASE <n> <w>x<h>`, one
+  `FRAME <i> ts=<ns>` per frame, `FIRST <ms>` from the request to the first
+  frame, and `FPS`. kwcam sends black frames until the page's first frame
+  arrives, so after the n-th frame camcheck keeps the next YUV frame with a
+  pixel brighter than Y=32, and waits for one (10 s plus 100 ms per frame).
+  From that frame, turned upright by `SENSOR_ORIENTATION`, it prints
+  `UPRIGHT` (the colours at the centres of the four quadrants),
+  `MARKER <u> <v>` (the centre of the pixels with Y under 28, normalized) and
+  `PRIVATE_UPRIGHT` (from the n-th `PRIVATE` frame). `--pause` stops the
+  repeating request for that long, then starts it again in the same session.
+  `--reconfigure` runs a second session at another size on the same device.
+  `--jpeg` adds a JPEG `AImageReader` to the session, and once the preview
+  shows the page's picture it sends one `TEMPLATE_STILL_CAPTURE` request to
+  it, with `JPEG_ORIENTATION` set to `SENSOR_ORIENTATION`, as an upright
+  phone does. It prints `JPEG <w>x<h> bytes=<n> exifOrientation=<n>
+  ms=<n>`: the size from the JPEG's SOF header, the length the NDK read
+  from the `CameraBlob` trailer, the EXIF orientation tag (1 when there is
+  none) and the time from the request to the image. It decodes the JPEG
+  with its static libjpeg-turbo, which ignores EXIF, turns it by the EXIF
+  orientation once, and prints `JPEG_UPRIGHT <tl> <tr> <bl> <br>`. `--save`
+  writes the JPEG to a file. It starts a binder thread pool first
+  (`ABinderProcess_startThreadPool`, found with `dlsym` because the NDK
+  does not export it). cameraserver dequeues the readers' buffers from its
+  own threads, so without the pool the first request never reaches the HAL
+  and cameraserver gives up after 15 s (`waitUntilDrained` timed out).
+- `camcheck eglself` checks that EGL read on a buffer the CPU fills with the
+  test card's quadrants, laid out as camera 0's sensor sees them, and prints
+  `EGLSELF <tl> <tr> <bl> <br>`.
+- `camcheck cycle <n>` opens camera 0, waits for one 640x480 frame and
+  closes it, then the same with camera 1, n times, and prints
+  `CYCLE ok <n>`.
+- `camcheck badconfig` opens camera 0 and offers two sessions the HAL does
+  not support: four YUV 320x240 outputs (`four-yuv`), then two JPEG 640x480
+  outputs (`two-blob`). For each it prints `BADCONFIG <case> query=<code>
+  rejected=<1|0|error:<code>>`. `query` is what
+  `ACameraDevice_isSessionConfigurationSupported` returns, and `rejected=1`
+  means `ACameraDevice_createCaptureSession` failed with
+  `ACAMERA_ERROR_STREAM_CONFIGURE_FAIL` and the query did not return
+  `ACAMERA_OK`. A 1920x1080 output is not a case, because the framework can
+  round it to a supported size; the host test covers it. Then it captures
+  10 frames at 640x480 on the same device and prints `AFTER ok`.
+- `camcheck jpeginfo <file>` prints `<w>x<h> exif=<n>`, the size from the
+  JPEG's SOF header and its EXIF orientation (1 when there is none), then
+  `JPEG_UPRIGHT`, as `capture --jpeg` does.
+- `camcheck mp4info <file>` reads a file with `AMediaExtractor` and prints
+  `TRACK <mime> durationUs=<n> samples=<n> firstUs=<n> lastUs=<n>` for each
+  track: its duration, its number of samples, and its earliest and latest
+  sample time.
+- `camcheck mp4frame <file> <us>` decodes the video track with `AMediaCodec`
+  (I420 output) from the sync frame before `<us>` to the frame nearest
+  `<us>`, prints `MP4_FRAME <w>x<h> us=<n> rotation=<n>`, turns the frame
+  by the track's rotation, and prints `MP4_UPRIGHT <tl> <tr> <bl> <br>`.
+  Its decoder is a Codec2 one, so it needs the properties in Recording
+  below. Both MP4 subcommands start the binder thread pool first, as
+  `capture` does.
+
+### The gralloc shim
+
+The page boots redroid in host GPU mode, so `ro.hardware.gralloc=gbm`
+(redroid's `/vendor/bin/gpu_config.sh`). gralloc.gbm allocates
+`YCbCr_420_888` (0x23), but every lock of it fails:
+
+```
+E GRALLOC-GBM: Can not lock buffer, invalid format: 0x23
+```
+
+Without a lock no app can read YUV camera frames. The shim
+(`docker/camera/gralloc-shim/gralloc_shim.c`) is installed as
+`/vendor/lib64/hw/gralloc.gbm.so`, and redroid's module becomes
+`gralloc.gbm_real.so`. It loads the real module from its own path, forwards
+every call with the real module's own pointer, and allocates 0x23 as
+`YCrCb_420_SP` (NV21, 0x11). `lockPlanes` on 0x23 then returns three planes:
+Y, then V and U interleaved, pixel stride 2. Apps that never use 0x23 see no
+change.
+
+The shim also takes the real module's `name`, `author` and both API
+versions. Mesa picks how it reads gralloc handles by `common.name`: for
+"GBM Memory Allocator" it logs `Using gralloc header from
+libdrm/android/gralloc_handle.h` (tag MESA) and parses gbm_gralloc's
+handles. Under any other name it falls back to the generic path (`Using
+fallback gralloc implementation` alone), which changes how every app's EGL
+imports buffers. `test/e2e/camera.spec.mjs` checks that each process takes
+the libdrm path, as on the stock image.
+
+What redroid's gralloc.gbm.so is (`llvm-readelf` and `llvm-objdump` on the
+stock image's copy, SHA-256
+`3dda287d5cb0024a42c256b1eb81702baf70bcec144860af44cfc9a13f26b2df`):
+
+- Rob Herring's gbm_gralloc ("GBM Memory Allocator"), built with NDK r25b.
+- `HMI` is 392 bytes: `gralloc_module_t` (344 bytes), then a
+  `pthread_mutex_t` at 0x158 and the `gbm_device *` at 0x180. Every
+  callback locks that mutex and uses that device through the module pointer
+  it gets, so the shim must pass the real module.
+- `module_api_version` 0x0001 (`GRALLOC_MODULE_API_VERSION_0_1`),
+  `hal_api_version` 0. The shim copies the version, so the mapper keeps
+  calling `lock` and `lock_ycbcr`, not the async ones.
+- Non-NULL: `methods->open`, `registerBuffer`, `unregisterBuffer`, `lock`,
+  `unlock`, `perform`, `lock_ycbcr`. NULL: `lockAsync`, `unlockAsync`,
+  `lockAsync_ycbcr`, `getTransportSize`, `validateBufferSize`.
+- `open` accepts only `gpu0` (else -EINVAL). Its `alloc_device_t` has
+  `close`, `alloc` and `free`, and a NULL `dump`. They find the module
+  through `dev->common.module`.
+- `perform` handles one opcode, 0x40000002 (`GRALLOC_MODULE_PERFORM_GET_DRM_FD`
+  in gbm_gralloc), with one `int *` argument that receives
+  `gbm_device_get_fd()`. Any other opcode returns -EINVAL (-22) without
+  reading an argument.
+- `lock_ycbcr` accepts YV12 and `YCrCb_420_SP` only. Any other format, Y8
+  included, logs the error above and returns -EINVAL.
+
+Guest GPU mode (no 3D, as in Node) selects `gralloc.redroid.so`
+(`ro.boot.redroid_gpu_mode=guest` in gpu_config.sh). The page cannot boot
+that way: android-init.sh picks host mode whenever `redroid-scanout --has-3d`
+finds virgl, and the page always boots with WebGL 2 and the same kernel
+command line, so `camcheck gralloc` has not run in guest mode. Read from the
+binary only: gralloc.redroid.so's `perform` and `lock_ycbcr` are NULL
+(`module_api_version` 0x0001), so it has no YCbCr lock at all, and the same
+shim would not give it one.
+
+### The camera provider
+
+`/vendor/bin/hw/android.hardware.camera.provider-service.undroid`
+(`docker/camera/hal/`) is an AIDL camera provider, V1, written in C++20
+against the binder NDK. It registers
+`android.hardware.camera.provider.ICameraProvider/internal/0` and offers two
+cameras, both on `/dev/video0`:
+
+| Device name | Camera ID | Facing | Orientation | Focus |
+| --- | --- | --- | --- | --- |
+| `device@1.1/internal/0` | 0 | back | 90 | `OFF`, `AUTO`, `CONTINUOUS_VIDEO`, `CONTINUOUS_PICTURE` |
+| `device@1.1/internal/1` | 1 | front | 270 | `OFF` (fixed) |
+
+- Both are `LIMITED`, with a 1280x720 active array. They output `PRIVATE`
+  and `YCbCr_420_888` at 1280x720, 960x720, 640x480, 640x360 and 320x240,
+  and `BLOB` (JPEG) at the same sizes except 640x360. The minimum frame
+  duration is 1/30 s and a JPEG stalls 200 ms.
+- The provider lists the cameras only when `/dev/video0` exists. `open`
+  opens it and returns a capture session (see Capture below).
+- cameraserver parses `device@<major>.<minor>/<type>/<id>`. For an AIDL
+  provider it requires major 1 and ignores the minor version
+  (`ProviderInfo::addDevice` in frameworks/av's `CameraProviderManager.cpp`).
+- The rc file starts the provider in `class hal` as user `cameraserver`,
+  with real-time I/O priority and the camera task profiles. The VINTF
+  fragment in
+  `/vendor/etc/vintf/manifest/` declares the instance. cameraserver only
+  looks for the instances the manifest declares (`getDeclaredInstances`),
+  and servicemanager checks the registration against it.
+- Start order does not matter. When the provider registers after
+  cameraserver, servicemanager notifies cameraserver, which adds it then.
+  When the provider dies, init restarts it, and cameraserver drops the
+  cameras and adds them back once it registers again.
+- `/vendor/etc/media_profiles_V1_0.xml` starts from the goldfish
+  emulator's (`docker/camera/aosp/README.md` says what changed). It gives
+  both cameras camcorder profiles for `QUALITY_LOW` and `QUALITY_480P`
+  (640x480) and `QUALITY_720P` and `QUALITY_HIGH` (1280x720): H.264 at
+  30 fps and AAC in MP4. The stock vendor has no media profiles, and
+  without them AOSP's Camera app (`com.android.camera2`) stops at start: it
+  throws `Could not find supported video qualities` when
+  `CamcorderProfile.hasProfile` is false for every quality of a camera.
+- `android.hardware.camera.front.xml` and
+  `android.hardware.camera.autofocus.xml` in `/vendor/etc/permissions/`
+  add the features `android.hardware.camera.front`, `.autofocus` and `.any`.
+  The stock vendor's `handheld_core_hardware.xml` already declares
+  `android.hardware.camera`. AOSP has no `android.hardware.camera.any.xml`
+  at the pinned tag: both files declare `.any`. The e2e test boots the unchanged /data
+  template, so an existing /data gains the features.
+
+How `build.sh` builds it:
+
+- `aidl` from build-tools 37 generates the NDK backend of each frozen
+  `aidl_api` version in `docker/camera/aosp/`, with that version's `.hash`,
+  into one static archive. The host tests use its headers, so it runs
+  first.
+- libjpeg-turbo 3.1.4.1 is built twice from the pinned tarball with CMake,
+  static and without the TurboJPEG API or tools: for the host tests without
+  SIMD, and for arm64 with the NDK's CMake toolchain and `REQUIRE_SIMD=ON`,
+  so the build fails without its NEON code. The build prints the SIMD lines
+  of the arm64 configure log.
+- Host tests come next. `hal/tests/` builds the HAL sources that need no
+  device (static info, metadata, templates, results, stream checks, capture
+  modes, frame fill, 3A, JPEG and EXIF) and `camera_metadata.c` with the
+  container's clang. They check both cameras' static metadata
+  (`validate_camera_metadata_structure`, the value of each required tag from
+  the test's own list, that every tag is in `AVAILABLE_CHARACTERISTICS_KEYS`,
+  the stream configurations against the spec's table, and the durations of
+  each configuration), the request templates and result keys against the
+  advertised key lists, the crop, scaling, colour conversion and 3A state
+  machines, and the JPEG encoder and EXIF writer, by decoding their output
+  with the host libjpeg-turbo.
+- The HAL links libbinder_ndk, libnativewindow and liblog from
+  `/system/lib64` of `run/system.img`, dumped with debugfs, and not the NDK's
+  stubs. The NDK's libbinder_ndk lacks the platform calls a service needs
+  (`AServiceManager_addService`,
+  `ABinderProcess_setThreadPoolMaxThreadCount`,
+  `ABinderProcess_joinThreadPool`, `AIBinder_markVintfStability`). This ties
+  the binary to that system.img, so rebuild it when system.img changes.
+- libc++ is linked statically (`-static-libstdc++`), so the HAL does not
+  depend on the NDK that built the stock vendor's `libc++_shared.so`.
+- A symbol check then fails the build when an undefined symbol of the HAL is
+  not defined by a library it needs (`llvm-nm -D`): the dumped device
+  libraries, and the NDK's API 36 stubs for libc, libm and libdl. Without
+  it, a missing symbol shows only at boot, as a provider that fails to
+  start with `CANNOT LINK EXECUTABLE` in logcat.
+- `camera_metadata.c` includes `log/log.h`, which neither the NDK nor the
+  host has. `compat-include/log/log.h` maps the two calls it makes,
+  `ALOGE` and `android_errorWriteLog`, to `__android_log_print` on the guest
+  and to stderr on the host.
+
+### Capture
+
+A session (`docker/camera/hal/Session.cpp`) captures from `/dev/video0`
+with one request thread.
+
+- `configureStreams` checks the streams against the static table: at most 3
+  processed outputs and 1 JPEG, no input stream, no rotation. It picks the
+  capture mode, 1280x720 when any output is 16:9 or wider than 640, else
+  640x480, and kwcam delivers NV12 at that size. A `PRIVATE` output becomes
+  RGBA_8888, or YCbCr_420_888 when a video encoder consumes it.
+- Capture starts with the first request. After 2 s with no request the
+  session stops streaming (STREAMOFF), which lets the page release the
+  webcam. Each request takes one V4L2 frame. For each buffer the thread
+  waits for its acquire fence (`poll()`, up to 1 s), then crops and scales
+  the frame into it: bilinear luma, nearest chroma, and BT.601 limited range
+  for RGBA. It sends the shutter, then the result with all buffers.
+- There is one field of view. The 640x480 mode sees the centre 960x720 of
+  the 1280x720 active array, and the crop region and zoom ratio (1 to 4)
+  apply inside that. The front camera's frames are turned 180 degrees, so
+  turning any frame clockwise by `SENSOR_ORIENTATION` (90 back, 270 front)
+  gives the page's upright picture. The crop region refers to the turned
+  frame, as the framework sees it.
+- 3A is simulated. AE and AWB converge at once, an AF trigger locks focus on
+  the next frame, and the front camera reports AF inactive.
+- Buffers arrive as gralloc handles. The session wraps their fds and ints
+  in a `native_handle_t` without a dup and imports it with
+  `AHardwareBuffer_createFromHandle` (CLONE), which takes the row stride
+  from the caller. gbm_gralloc can pad RGBA rows, so the session reads the
+  pitch from the handle's `stride` (bytes, in libdrm's `gralloc_handle_t`,
+  after checking its magic and version).
+- A JPEG (`BLOB`) buffer gets the frame's crop for its size, encoded by
+  libjpeg-turbo from raw YCbCr 4:2:0 (`raw_data_in`), so there is no RGB
+  step. kwcam's NV12 is BT.601 limited range and JPEG (JFIF) is full range,
+  so the encoder stretches Y from 16-235 and Cb/Cr from 16-240 first. The
+  quality is `JPEG_QUALITY` (default 95). APP1 EXIF follows SOI, with no
+  JFIF APP0: make "Undroid", model "Undroid camera", the date and time,
+  the size, `JPEG_ORIENTATION` as the EXIF orientation (0, 90, 180, 270 to
+  1, 6, 3, 8; the pixels are not turned), the `JPEG_GPS_*` tags when the
+  request has them, and a thumbnail of `JPEG_THUMBNAIL_SIZE` at
+  `JPEG_THUMBNAIL_QUALITY` (none for 0x0, and none when it would not fit in
+  APP1's 64 KB). The JPEG starts at offset 0 of the buffer, and a
+  `CameraBlob { JPEG, size }` fills its last 8 bytes, where cameraserver
+  and the NDK read the size. A JPEG that does not fit before that trailer
+  fails the buffer with `ERROR_BUFFER`. With the guest quiet, a still
+  takes 200-290 ms from request to image at 1280x720, 55-110 ms of it in
+  the encoder, and about 195 ms at 320x240, while a 640x480 preview runs.
+  Right after boot it takes 390-490 ms (Performance below).
+- When the stream fails (`poll` reports `POLLERR`, `POLLHUP` or
+  `POLLNVAL`, or `VIDIOC_DQBUF` fails) the session stops streaming and fails
+  that request with `ERROR_REQUEST`. The next request starts the stream
+  again, after a wait that doubles from 50 ms up to 1 s while starts keep
+  failing; a flush or close ends the wait. When `VIDIOC_REQBUFS` gives fewer
+  than 4 buffers it logs a warning and streams with them, and none at all
+  fails the start, so the requests fail instead of the provider.
+- When the app dies, cameraserver closes the session. When cameraserver
+  dies, binder drops the session and its destructor calls `close()`. Either
+  way the request thread ends, the queued requests fail, and `/dev/video0`
+  is closed, so the page releases the webcam.
+- `flush` returns the queued requests with `ERROR_REQUEST`, with each
+  buffer's acquire fence as its release fence, and waits for the request in
+  progress.
+- Every 30 frames the provider logs each stream's frame rate and mean fill
+  time at debug level (`logcat -s undroid-camera`).
+- Right after boot, while SystemUI starts, a 640x480 YUV plus `PRIVATE`
+  capture runs at 11-14 fps: each fill takes 20-55 ms, with the gralloc
+  lock as the largest share. About 15 s later it runs at 18-30 fps, and
+  about 45 s later at 30 fps. Once the guest is quiet it runs at 30 fps
+  with fills of 6-15 ms. The capture e2e test waits until the guest uses
+  under half a CPU before it measures.
+
+### Recording
+
+Stock redroid has no encoders on this kernel, because its vendor turns
+Codec2 off:
+
+- `redroid.common.rc` sets `debug.stagefright.ccodec 0` at early-init.
+  `redroid.c2.sh` turns Codec2 back on (`ccodec 4` and `c2inputsurface -1`)
+  only when `/dev/dma_heap/system` or `/dev/ion` exists, and the kernel has
+  neither. With Codec2 off and no OMX service,
+  `AMediaCodec_createEncoderByType` returns null for `video/avc` and
+  `audio/mp4a-latm`, so MediaRecorder cannot record.
+- `/vendor/etc/init/codec2.undroid.rc` sets three properties `on init`:
+  - `debug.stagefright.ccodec 4` turns Codec2 on.
+  - `debug.stagefright.c2-poolmask 851968` adds the BLOB allocator (bit 19)
+    to the default ION and BUFFERQUEUE bits (16 and 18). Codec2 then takes
+    its linear buffers from gralloc (`GetPreferredLinearAllocatorId` in
+    frameworks/av's `C2Store.cpp`). With the default mask they come from a
+    DMA heap: the AAC encoder fails `start` with `NO_MEMORY` after
+    `DMABUFHEAPS: No ion heap of name system exists`, and the AVC encoder
+    fails `dequeueInputBuffer` after 4 buffers.
+  - `debug.stagefright.c2inputsurface -1` gives encoders the in-process
+    GraphicBufferSource, as `redroid.c2.sh` does. Without it
+    `CCodec::CreateInputSurface` returns null and
+    `CCodec::createInputSurface` crashes the caller with SIGSEGV.
+    MediaRecorder records the camera through such an input surface.
+- With these properties an NDK check creates, configures and starts
+  `c2.android.avc.encoder` and `c2.android.aac.encoder`, encodes 30 buffers
+  with each, and gets an input surface. On a quiet guest the AVC encoder
+  takes 1280x720 buffers at about 10 fps and 640x480 at about 26 fps.
+
+AOSP's Camera app (`com.android.camera2`), as the e2e test drives it:
+
+- It takes a photo as YUV and compresses the JPEG itself, turned upright, so
+  a photo from the back camera is 720x1280 with EXIF orientation 1.
+- It saves through MediaStore to `Pictures/` and `Movies/` in shared
+  storage, not `DCIM/Camera`.
+- In video mode it handles `KEYCODE_CAMERA` at key-down and again at
+  key-up, so one `input keyevent` starts and stops a recording at once.
+  The test taps the shutter button instead.
+- It records the largest quality the profiles offer, 720P: H.264 at
+  1280x720 and AAC in MP4, with a rotation of 90 in the video track.
+- From the tap to the first video sample takes about 3.5 s: MediaRecorder
+  starts, the app opens a capture session with the encoder's surface, and
+  the MP4 writer skips the frames of its first second (its start time
+  offset).
+- While it records, the HAL fills the video stream at 5.4-7.5 fps
+  (`stream 2: 5.9 fps, fill 50.20 ms`, `stream 2: 7.5 fps, fill 29.34 ms`)
+  and the preview at 6-8 fps, while the software encoder loads the CPUs.
+  With another boot running on the host, it drops to 3.4 fps. The MP4
+  gets 5-6.5 video frames per second of recording. Stopped 5 s after the
+  tap, a recording held 10 frames. The test keeps recording until the
+  writer has 30 video frames (`frames encoded` in `dumpsys media.player`),
+  which takes 6-8 s, and checks the file then.
+- The audio track is short: 51 AAC frames (1.1 s) in an 8.3 s
+  recording, with `AudioSource` reporting `AudioRecord reported overrun!`.
+
+### Performance (2026-12-09)
+
+Measured in Chrome 158 (`pnpm run dev`) with the Mac's GPU (ANGLE Metal
+on an Apple M2 Pro, 12 cores, 16 GB) and the page's default phone
+settings. Other sessions shared the Mac, so each set gives the host's
+1-minute load average (`uptime`).
+
+How:
+
+- Guest side: a scratch copy of `camcheck capture` that also prints when
+  each frame reached the app (`CLOCK_MONOTONIC`), run as root through
+  `undroid.shell()`. Frame rate and `FIRST` are as in camcheck. Lag is
+  the arrival time minus the frame's timestamp, which the HAL takes from
+  the V4L2 buffer.
+- Open to first frame: from cameraserver's `CameraService::connect call`
+  (`logcat -v monotonic`) to the first frame's arrival.
+- HAL: its `stream <n>: <fps> fps, fill <ms> ms` and `JPEG ... in <ms>
+  ms` lines (`logcat -s undroid-camera`).
+- Page side: a copy of `web/camera/pump.js` with timers around `render`
+  and `convert`, swapped in by Playwright, counting renders and the SDK
+  bridge's reads per second.
+- Settled: 220-300 s after boot. The guest used 0.04-0.05 CPU after each
+  set. Right after boot: the first run starts 2-3 s after the page
+  reports Android booted (39.7 s and 41.5 s on the two boots).
+
+The targets:
+
+| Target | Settled | Right after boot |
+| --- | --- | --- |
+| 640x480 preview at 15 fps or more | 30 fps, pass | 11-14 fps, fail; 18-30 fps 15 s later |
+| The same with a 640x480 ImageAnalysis | 23-32 fps (CameraX Luminosity), pass | not measured |
+| First frame under 1 s | 128-188 ms from open, 288 ms in AOSP Camera, pass | 1383 ms from open, fail |
+| 1280x720 photo under 1 s | 200-290 ms, pass | 390-490 ms, pass |
+| 640x480 recording plays | 11.3 fps in the file (Open Camera), pass | not measured |
+
+Settled, camera 0 unless noted. Image and Scene at load 6.1-6.6. Webcam
+(Chrome's fake camera, `--use-fake-device-for-media-stream` and
+`--use-fake-ui-for-media-stream`) and Image 1280x720 YUV at load
+2.6-3.8:
+
+| Source | Streams | Guest fps | Lag (median) | Page ms per frame (render + convert) |
+| --- | --- | --- | --- | --- |
+| Image | 640x480 YUV | 30.1 | 9 ms | 1.8 + 2.4 |
+| Image | 640x480 YUV + PRIVATE | 30.0 | 18 ms | 1.9 + 2.3 |
+| Image | 320x240 YUV + PRIVATE | 30.0 | 8 ms | 1.9 + 2.3 |
+| Image | camera 1, 640x480 YUV + PRIVATE | 26.5 | 71 ms | 1.8 + 2.1 |
+| Image | 1280x720 YUV | 30.0 | 20 ms | 4.8 + 7.0 |
+| Image | 1280x720 YUV + PRIVATE | 20.0-20.1 | 181 ms | 4.9 + 6.3 |
+| Image | camera 1, 1280x720 YUV + PRIVATE | 18.9 | 191 ms | 5.0 + 6.4 |
+| Scene | 640x480 YUV | 30.0 | 8 ms | 1.5 + 1.8 |
+| Scene | 640x480 YUV + PRIVATE | 30.0 | 20 ms | 1.5 + 1.8 |
+| Scene | camera 1, 640x480 YUV + PRIVATE | 23.5 | 93 ms | 1.5 + 1.8 |
+| Scene | 1280x720 YUV + PRIVATE | 20.2 | 181 ms | 2.3 + 6.0 |
+| Webcam | 640x480 YUV + PRIVATE | 29.9-30.0 | 17-23 ms | 2.9 + 2.2 |
+| Webcam | 1280x720 YUV | 30.0 | 20 ms | 6.7 + 6.2 |
+| Webcam | 1280x720 YUV + PRIVATE | 18.9 (8.8 once) | 188 ms | 6.9 + 6.7 |
+
+- The page renders about 30 frames a second for every source and size,
+  right after boot too, and the bridge reads 29.4-31.4 of them a second,
+  so when the guest runs slower, the guest is the limit.
+- At 1280x720 with two streams the HAL fills both on its one thread,
+  20-31 ms each, so it runs at 20 fps. One 1280x720 stream runs at 30.
+- At 640x480 with two streams, one of the front camera's fills takes
+  9-35 ms against 6-16 ms on the back camera, so camera 1 runs at
+  23-27 fps there.
+- When the HAL keeps up, a frame reaches the app 8-23 ms after kwcam
+  stamped it. When it falls behind, the lag is about 3.6 HAL frame times
+  (181-191 ms at 20 fps), which fits the HAL taking the oldest of the
+  queued buffers. The first few frames of a session can wait 200-235 ms;
+  that drains within 5-8 frames.
+- The page's camera work runs on the main thread, 30 times a second:
+  75-150 ms a second at 640x480 and 160-420 ms a second at 1280x720
+  (Webcam the most). The Image source draws and converts its still
+  picture again for every frame.
+- The first Webcam open took 333 ms from open to first frame, with
+  `getUserMedia` starting; later opens took 128-188 ms. The 8.8 fps
+  1280x720 run had HAL fills up to 135 ms; a repeat ran at 18.9 fps.
+- A 1280x720 still spends 55-110 ms in the HAL's encoder when settled
+  and 216-221 ms right after boot.
+
+Right after boot, camera 0, 640x480 YUV + `PRIVATE`, then a 1280x720
+still with a 640x480 preview. Guest uptime is when each run started. The
+guest used 2.1-2.2 CPUs after the first run of each boot, 0.13-0.34
+after the second and 0.03-0.1 after the third. Load 7.3-8.8:
+
+| Source | Guest uptime | fps | `FIRST` | Lag (median) | Still |
+| --- | --- | --- | --- | --- | --- |
+| Image | 42 s | 13.8 | 606 ms | 285 ms | 390 ms at 50 s |
+| Image | 56 s | 30.3 | 148 ms | 30 ms | 265 ms at 59 s |
+| Image | 84 s | 30.1 | 119 ms | 17 ms | 243 ms at 87 s |
+| Scene | 44 s | 11.1 | 975 ms (1383 ms from open) | 338 ms | 490 ms at 53 s |
+| Scene | 59 s | 17.8 | 167 ms | 208 ms | 296 ms at 64 s |
+| Scene | 88 s | 30.0 | 122 ms (145 ms from open) | 19 ms | 248 ms at 92 s |
+
+On an earlier boot of the same session, at 107 s, the same capture ran at
+31.3 fps with `FIRST` 499 ms, and the still took 284 ms (load 8.2).
+
+### Manual checklist (2026-12-09)
+
+Run in the same Chrome, with the Image source and the test card unless
+noted. Apps came from f-droid.org, their SHA-256 checked against the
+F-Droid index, and were installed with `install_apk`: Open Camera 1.56.2
+(versionCode 96) and Binary Eye 1.76.1 (versionCode 184). The CameraX
+samples are the catalog app (`com.android.camera.catalog`) from
+android/camera-samples at 154c954, built as release with JDK 21 and
+signed with a throwaway key. At that commit its
+`app/src/main/res/drawable-xhdpi/img_keyart_*.png` files are empty and
+AAPT fails on them; they are unused, and deleting them lets it build.
+
+AOSP Camera (`com.android.camera2`, Camera2 API), load 5.9-9.8:
+
+- Preview: pass. 1280x720 capture, 28.7-31.7 fps, upright. 288 ms from
+  open to the first preview frame.
+- Photo: pass. 720x1280, EXIF orientation 1, upright. About 0.9 s from
+  the app's capture command to its JPEG: the frame arrives after 311 ms
+  and the app compresses it itself.
+- Front and back: pass. Camera 1 opens, its photo is 720x1280 and
+  upright, and switching back opens camera 0.
+- Video: pass. 1280x720 H.264, 64 frames in 8.8 s (7.3 fps), rotation 90,
+  upright. The audio track is 1.1 s long (Recording above).
+
+CameraX catalog, release build, load 2.2-3.0:
+
+- Preview + ImageCapture (Take a Photo): pass. 640x480 preview and
+  960x720 JPEG at 29.7-30.4 fps. The photo is 720x960, EXIF orientation
+  1, upright. The front camera works; the sample mirrors front photos on
+  purpose (`image.toBitmap(mirror = isFrontCamera)`).
+- Preview + ImageAnalysis (Luminosity): pass. 640x480 preview and
+  640x480 analysis at 23-31.8 fps in the HAL, about 27 on average.
+- Preview + VideoCapture (Take a Video): pass. 1280x720 H.264, 76 frames
+  in 10.7 s (7.1 fps), rotation 90, upright, with 10.5 s of audio.
+
+Open Camera, the legacy `android.hardware.Camera` app. In its default
+"original" camera API, cameraserver logs `CameraService::connect call
+(PID ... "net.sourceforge.opencamera", camera ID 0) and Camera API
+version 1`; Camera2 apps log version 2. Load 3-25; another session was
+busy during part of it:
+
+- Preview: pass. Upright, 30 fps (1280x720 RGBA to a SurfaceView, fills of
+  23-30 ms, load 5).
+- Photo: fail. Saved as 1280x720 with EXIF orientation 1, but the pixels
+  lie as the sensor sees them, so the photo is sideways.
+- Front and back: pass for switching; front photos are sideways too.
+- Video: fail for the same reason. 1280x720, 63 frames in 8.7 s (7.2 fps),
+  rotation 0, sideways.
+- 640x480 recording (Video resolution VGA): plays. 122 frames in 10.8 s
+  (11.3 fps), 10.0 s of audio, rotation 0, sideways. The HAL ran at
+  11-14.6 fps while it recorded (load 3).
+- The guest has no sensors (`dumpsys sensorservice`: `No Sensors on the
+  device`), so Open Camera probably never learns the device's
+  orientation and asks for no rotation. Its code was not checked. AOSP
+  Camera and CameraX turn their output upright.
+- In Open Camera's Camera2 API mode photos, video and both cameras work,
+  sideways as above. Its preview runs at 12.5-13.1 fps: the HAL takes
+  75 ms to fill its 1280x720 RGBA `TextureView` buffer (usage 0x20130),
+  against 23-30 ms for the SurfaceView (load 8-9.6). The cause is not
+  known.
+
+Binary Eye (Camera2 API), load 3.6-4.9:
+
+- The Scene's default poster, on a fresh boot: pass. It read
+  `https://undroid.run` as a QR code.
+- The Image source with a generated QR code: pass. It read the text.
+- It scans with a 640x360 RGBA preview and a 1280x720 YUV stream at
+  19.8-27.7 fps.
+
+The default poster from the Mac's side: jsQR 1.4.0 decoded
+`https://undroid.run` from JPEG stills (`camcheck capture --jpeg --save`)
+of camera 0 at 1280x720, 640x480 and 320x240 and of camera 1 at
+1280x720, taken from the Scene's default view after a boot.
+
+Webcam with a real webcam, pending. Run these in Chrome with `pnpm run
+dev`:
+
+1. The prompt appears only after picking Webcam.
+   1. Open the page. In the site settings (the icon left of the
+      address), set Camera to Ask.
+   2. Boot Android, with Camera on Scene in Phone settings.
+   3. Open the Camera app. Expected: no prompt, and the app shows the
+      scene.
+   4. In Phone settings, pick Webcam. Expected: the prompt appears now,
+      and the status says `Waiting for webcam permission`. Allow it.
+      Expected: the app shows the webcam.
+2. The camera light goes off when the app closes.
+   1. With Webcam picked and allowed, open the Camera app. Expected: the
+      light is on.
+   2. Close the app from Recents. Expected: the light goes off within
+      5 s, and the status says `Not in use`.
+
+Publishing, pending: the camera vendor image is not published.
+`images.json` still lists the stock vendor.img, and `pnpm run
+publish-images` waits for approval.
