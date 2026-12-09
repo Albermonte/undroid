@@ -265,12 +265,14 @@ exit 0
 EOF
 	mount --bind /tmp/undroid-fix-launcher.sh $A/system/bin/undroid-fix-launcher.sh 2>/dev/null || true
 fi
-# The 32-bit strip removed programs init still names (mediaserver, drmserver,
-# the Waydroid composer and camera HALs). init restarts a missing program for
-# the whole boot. APEX bins live under /apex, empty until init mounts it, so
-# only /system and /vendor are checked. A stub keeps `updatable`: init lets an
-# APEX replace only an updatable service (adbd lives in com.android.adbd).
+# Waydroid only: the 32-bit strip removed programs its init still names
+# (mediaserver, drmserver, the Waydroid composer and camera HALs). init
+# restarts a missing program for the whole boot. APEX bins live under /apex,
+# empty until init mounts it, so only /system and /vendor are checked. A stub
+# keeps `updatable`: init lets an APEX replace only an updatable service (adbd
+# lives in com.android.adbd).
 n=0
+[ -f $A/vendor/etc/init/redroid.common.rc ] ||
 for rc in $A/system/etc/init/*.rc $A/system/etc/init/hw/*.rc; do
 	[ -f "$rc" ] || continue
 	out=/tmp/rc-missing.${rc##*/}
