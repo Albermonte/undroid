@@ -25,7 +25,8 @@ const docker = join(repo, "docker");
 const distros = join(repo, "distros");
 const sdk = join(repo, "node_modules/unkernel/dist");
 const wland = join(repo, "node_modules/wland/dist");
-const port = Number(process.argv[2] || process.env.UNDROID_PORT || 8788);
+const androidTv = process.env.UNDROID_TV === "1";
+const port = Number(process.argv[2] || process.env.UNDROID_PORT || (androidTv ? 8896 : 8788));
 const testHooks = process.env.UNDROID_TEST_HOOKS === "1";
 
 const types = {
@@ -153,11 +154,12 @@ function send(req, res, file) {
 function missing() {
 	const js = readFileSync(join(web, "android.js"), "utf8");
 	const distro = /const DISTRO = "\/distros\/([^"]+)"/.exec(js)?.[1];
-	const template = /template: "\.\/([^"]+)"/.exec(js)?.[1];
+	const system = androidTv ? "tv/system.img" : "system.img";
+	const template = androidTv ? "tv/data.kwsparse.gz" : /template: "\.\/([^"]+)"/.exec(js)?.[1];
 	const want = [
 		["run/kernel.wasm", join(run, "kernel.wasm")],
 		["run/base.cpio", join(run, "base.cpio")],
-		["run/system.img", join(run, "system.img")],
+		[`run/${system}`, join(run, system)],
 		["run/vendor.img", join(run, "vendor.img")],
 		[template ? `run/${template}` : "run/<data template>", template ? join(run, template) : ""],
 		[distro ? `distros/${distro}` : "distros/<alpine>", distro ? join(distros, distro) : ""],
@@ -193,7 +195,8 @@ const server = createServer((req, res) => {
 
 function sendPage(req, res, file) {
 	const nonce = newNonce();
-	const html = readFileSync(file, "utf8").replace(/<script\b/g, `<script nonce="${nonce}"`);
+	let html = readFileSync(file, "utf8").replace(/<script\b/g, `<script nonce="${nonce}"`);
+	if (androidTv) html = html.replace("<html ", "<html data-android-tv ");
 	res.writeHead(200, {
 		...isolation,
 		"content-type": types[".html"],

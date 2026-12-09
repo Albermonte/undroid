@@ -37,8 +37,9 @@ import { createComputerLink } from "./computer/link.js";
 import { localNetworkPermission, mountComputerUi } from "./computer/ui.js";
 import { beforeCutoff, cachedPieces, callOutcome, createPhaseClock, createRelayWatch, createToolTally, createTracker, healthProps, imageCacheProps, probeGpuClass, sendWithin } from "./session-facts.js";
 
+const androidTv = document.documentElement.hasAttribute("data-android-tv");
 const q = new URLSearchParams(location.search);
-const screenSize = screenChoice(q);
+const screenSize = screenChoice(q, androidTv);
 const servedLocally = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 async function testHookParam(name) {
 	const value = servedLocally ? q.get(name) : null;
@@ -160,7 +161,10 @@ const SCRIPTS = ["android-chroot.sh", "android-init.sh", "android-boot.sh", "and
 	"install-webview.apk.gz", "audio.primary.undroid.so.gz"];
 // kwinput.touch=1: the tablet is a touchscreen (BTN_TOUCH, INPUT_PROP_DIRECT)
 const CMDLINE = "console=hvc0 rdinit=/init kw.user=root printk.devkmsg=on log_buf_len=16M " +
-	"selinux_permissive kwinput.touch=1";
+	"selinux_permissive kwinput.touch=1" + (androidTv ?
+	" androidboot.hardware=redroid androidboot.use_memfd=1 androidboot.redroid_gpu_mode=host" +
+	" androidboot.redroid_width=1280 androidboot.redroid_height=720 androidboot.redroid_dpi=160" +
+	" androidboot.use_redroid_stream=1 androidboot.redroid_gpu_node=/dev/dri/card0" : "");
 
 // Esc is Android's Back key (Generic.kl: 158); Android draws its own
 // navigation bar
@@ -206,7 +210,7 @@ function wireInput(vm, canvas, keyboard) {
 	document.addEventListener("visibilitychange", () => {
 		if (document.hidden) touch.lift();
 	});
-	const keys = { Escape: KEY_BACK };
+	const keys = androidTv ? { Escape: KEY_BACK, Home: 172 } : { Escape: KEY_BACK };
 	const devtoolsKeys = ["KeyI", "KeyJ", "KeyC", "KeyK"];
 	const browserShortcut = (e) => e.metaKey || e.code === "F12" || (e.ctrlKey && e.shiftKey && devtoolsKeys.includes(e.code));
 	const held = new Set();
@@ -563,7 +567,12 @@ function attachWayland(vm, box, stage, kmsCanvas, onActive) {
  * disk of an `earlier` version stays the visitor's /data: Android updates it
  * on boot, as after a system update, but it misses what the new template adds.
  */
-const DATA = { name: "redroid16-data", version: "preboot-3", earlier: /** @type {string[]} */ ([]), template: "./data-redroid16-preboot-3.kwsparse.gz", size: 4 * 1024 ** 3 };
+const PHONE_DATA = { name: "redroid16-data", version: "preboot-3", earlier: /** @type {string[]} */ ([]), template: "./data-redroid16-preboot-3.kwsparse.gz", size: 4 * 1024 ** 3 };
+const DATA = androidTv
+	? { name: "undroid-tv-local", version: "lineage-23.2-v1", earlier: [], template: "./tv/data.kwsparse.gz", size: 2 * 1024 ** 3 }
+	: PHONE_DATA;
+const localSystem = androidTv ? "tv/system.img" : "system.img";
+
 async function fetchBytes(url) {
 	const res = await fetch(url);
 	if (!res.ok) throw new Error(`/data template: ${url}: HTTP ${res.status}`);
@@ -638,7 +647,7 @@ async function missingLocalFiles() {
 	const files = [
 		["./kernel.wasm", "run/kernel.wasm"],
 		["./base.cpio", "run/base.cpio"],
-		["./system.img", "run/system.img"],
+		[`./${localSystem}`, `run/${localSystem}`],
 		["./vendor.img", "run/vendor.img"],
 		[DATA.template, `run/${DATA.template.replace(/^\.\//, "")}`],
 		[DISTRO, `distros/${DISTRO.slice(DISTRO.lastIndexOf("/") + 1)}`],
@@ -653,7 +662,7 @@ async function missingLocalFiles() {
 
 async function imageUrls() {
 	const hosted = await fetch("./img/system.json", { cache: "no-cache" }).then((r) => r.ok).catch(() => false);
-	if (!hosted) return { system: "./system.img", vendor: "./vendor.img", distro: DISTRO, hosted: false };
+	if (!hosted) return { system: `./${localSystem}`, vendor: "./vendor.img", distro: DISTRO, hosted: false };
 	if (!("serviceWorker" in navigator))
 		throw new Error("This browser does not allow service workers here (a private window?), which the page needs to read Android's disk images.");
 	await navigator.serviceWorker.register("./sw.js", { scope: "./" });
@@ -698,7 +707,7 @@ async function lockData() {
 }
 
 /** Query chips: the selected half reloads with that param (omitted when it is the default). */
-const CPU_DEFAULT = 4, MEM_DEFAULT = 2048, NET_DEFAULT = "1";
+const CPU_DEFAULT = 4, MEM_DEFAULT = 2048, NET_DEFAULT = androidTv ? "0" : "1";
 function guestCpus() {
 	const n = Number(q.get("cpus"));
 	return Number.isFinite(n) && n > 0 ? n : CPU_DEFAULT;
@@ -708,7 +717,8 @@ function guestMem() {
 	return Number.isFinite(n) && n > 0 ? n : MEM_DEFAULT;
 }
 function guestNet() {
-	return q.get("net") === "0" ? "0" : NET_DEFAULT;
+	const net = q.get("net");
+	return net === "0" || net === "1" ? net : NET_DEFAULT;
 }
 function wireChoiceChip(id, param, current, fallback) {
 	const el = document.getElementById(id);
@@ -1084,7 +1094,7 @@ async function main() {
 	log(`webgl2: ${renderer}`);
 	const piecesAtStart = beforeCutoff(cachedPieces(() => globalThis.caches));
 	ui.stage("Locating Android images…", 2);
-	const useWayland = q.get("wayland") !== "0";
+	const useWayland = !androidTv && q.get("wayland") !== "0";
 	log(`isolated=${crossOriginIsolated} cpus=${cpus} mem=${mem}MiB net=${guestNet() === "1" ? "on" : "off"} screen=${screenSize.width}x${screenSize.height}@${screenSize.dpi} wayland=${useWayland}`);
 	const abs = (p) => new URL(p, location.href).href;
 	const img = await imageUrls();
@@ -1381,7 +1391,7 @@ async function main() {
 	};
 	setTimeout(watchBoot, 8_000);
 	const untrustedEnv = local && isUntrusted(local, backend) ? "UNDROID_UNTRUSTED_DATA=1 " : "";
-	exec(`${untrustedEnv}REPORT=0 ANDROID_WAYLAND=${useWayland ? 1 : 0} REDROID_DPI=${screenSize.dpi} /mnt/host/android-init.sh > /tmp/init-report.txt 2>&1; ended=$?; tail -n 1 /tmp/init-report.txt; exit $ended`)
+	exec(`${untrustedEnv}UNDROID_TV=${androidTv ? 1 : 0} REPORT=0 ANDROID_WAYLAND=${useWayland ? 1 : 0} REDROID_DPI=${screenSize.dpi} /mnt/host/android-init.sh > /tmp/init-report.txt 2>&1; ended=$?; tail -n 1 /tmp/init-report.txt; exit $ended`)
 		.then((r) => {
 			const why = r.stdout.trim() || `android-init.sh: exit ${r.exitCode}`;
 			log(`android-init.sh ended: exit ${r.exitCode}: ${why}`);

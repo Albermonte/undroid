@@ -75,9 +75,11 @@ function presetOf({ width, height, dpi }) {
  * id, or gives any portrait size as WxH@DPI (pixels, used as given);
  * `px=exact` picks a preset's real pixels and density.
  * @param {URLSearchParams} params
+ * @param {boolean} androidTv
  * @returns {{ id: string, width: number, height: number, dpi: number, exact: boolean, custom: boolean }}
  */
-export function screenChoice(params) {
+export function screenChoice(params, androidTv = false) {
+	if (androidTv) return { id: "custom", ...size(1280, 720, 160), exact: true, custom: true };
 	const value = params.get("screen") || SCREEN_DEFAULT;
 	const custom = customSize(value);
 	if (custom) return presetOf(custom) || { id: "custom", ...custom, exact: true, custom: true };
