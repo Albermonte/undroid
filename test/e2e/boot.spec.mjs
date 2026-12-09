@@ -1,14 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { existsSync } from "node:fs";
-
-const images = ["kernel.wasm", "base.cpio", "system.img", "vendor.img"];
-const haveImages = images.every((f) => existsSync(new URL(`../../run/${f}`, import.meta.url)));
-
-function watchErrors(page) {
-	const errors = [];
-	page.on("pageerror", (e) => errors.push(e.message));
-	return errors;
-}
+import { haveImages, images, watchErrors } from "./android-fixture.mjs";
 
 test("draws the page without booting", async ({ page }) => {
 	const errors = watchErrors(page);

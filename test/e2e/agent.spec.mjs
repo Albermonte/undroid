@@ -1,19 +1,9 @@
 import { test, expect } from "@playwright/test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { readHeader, encodeHeader } from "../../web/agent/checkpoint-file.js";
+import { STARTING, haveImages, images, readyTest, status, waitReady, watchErrors } from "./android-fixture.mjs";
 
-const images = ["kernel.wasm", "base.cpio", "system.img", "vendor.img"];
-const haveImages = images.every((f) => existsSync(new URL(`../../run/${f}`, import.meta.url)));
-const STARTING = ["loading", "kernel", "booting", "restarting"];
-
-function watchErrors(page) {
-	const errors = [];
-	page.on("pageerror", (e) => errors.push(e.message));
-	return errors;
-}
-
-const status = (page) => page.evaluate(() => /** @type {any} */ (window).undroid.status());
 const shell = (page, args) => page.evaluate((a) => /** @type {any} */ (window).undroid.shell(a), args);
 const shellError = (page, args) =>
 	page.evaluate(
@@ -21,27 +11,15 @@ const shellError = (page, args) =>
 		args,
 	);
 
-async function waitReady(page) {
-	for (;;) {
-		const s = await page.evaluate(() => /** @type {any} */ (window).undroid.wait_ready({ timeoutS: 25 }));
-		if (s.phase === "ready") return s;
-		if (!STARTING.includes(s.phase)) throw new Error(`phase ${s.phase}: ${s.lastError}`);
-	}
-}
-
 async function seconds(fn) {
 	const start = Date.now();
 	const value = await fn();
 	return { value, s: (Date.now() - start) / 1000 };
 }
 
-test("agent tools: status before boot and shell after", async ({ page }) => {
-	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+readyTest("agent tools: status before boot and shell after", async ({ page, phone }) => {
 	test.setTimeout(600_000);
-	const errors = watchErrors(page);
-	await page.goto("/");
-	expect(STARTING).toContain((await status(page)).phase);
-	await waitReady(page);
+	expect(STARTING).toContain(phone.startPhase);
 
 	const sdk = await shell(page, { cmd: "getprop ro.build.version.sdk" });
 	expect(sdk.exitCode).toBe(0);
@@ -66,7 +44,6 @@ test("agent tools: status before boot and shell after", async ({ page }) => {
 	expect(big.truncated).toBe(true);
 	expect((await shell(page, { cmd: "uiautomator dump /data/local/tmp/u.xml" })).exitCode).toBe(0);
 	await expect(page.locator("#agent-last")).toHaveText("shell");
-	expect(errors).toEqual([]);
 });
 
 test("status answers on an idle page", async ({ page }) => {
@@ -75,12 +52,9 @@ test("status answers on an idle page", async ({ page }) => {
 	expect(await shellError(page, { cmd: "true" })).toMatch(/^NOT_READY/);
 });
 
-test("a second tab is locked", async ({ page, context }) => {
-	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+readyTest("a second tab is locked", async ({ page }) => {
 	test.setTimeout(600_000);
-	await page.goto("/");
-	await waitReady(page);
-	const second = await context.newPage();
+	const second = await page.context().newPage();
 	await second.goto("/");
 	await expect.poll(async () => (await status(second)).phase, { timeout: 60_000 }).toBe("locked");
 	expect(await shellError(second, { cmd: "true" })).toMatch(/^LOCKED/);
@@ -130,12 +104,8 @@ function clickableWithText(nodes, text) {
 const topActivity = async (page) =>
 	(await shell(page, { cmd: "dumpsys activity activities | grep -m1 topResumedActivity" })).stdout.trim();
 
-test("agent tools: launch Settings, read its tree, tap, go home", async ({ page }) => {
-	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+readyTest("agent tools: launch Settings, read its tree, tap, go home", async ({ page }) => {
 	test.setTimeout(600_000);
-	const errors = watchErrors(page);
-	await page.goto("/");
-	await waitReady(page);
 
 	await expect.poll(async () => {
 		const { nodes } = await call(page, "ui_tree");
@@ -174,7 +144,6 @@ test("agent tools: launch Settings, read its tree, tap, go home", async ({ page 
 
 	const log = await call(page, "logcat", { tags: "ActivityTaskManager", lines: 50 });
 	expect(log.lines.some((line) => line.includes("com.android.settings"))).toBe(true);
-	expect(errors).toEqual([]);
 });
 
 const decodedShot = (page, args) =>
@@ -294,6 +263,12 @@ test("a reset marker left by a closed tab runs in the next one", async ({ page, 
 	await page.evaluate(() => localStorage.setItem("undroid:pending:opfs", JSON.stringify({ kind: "reset", backend: "opfs" })));
 	await page.close();
 	const next = await context.newPage();
+	// Chromium can finish closing the tab before releasing its disk locks.
+	await next.goto("/?idle=1");
+	await expect.poll(
+		() => next.evaluate(async () => (await navigator.locks.query()).held?.filter((lock) => lock.name?.startsWith("kwdisk:"))),
+		{ timeout: 30_000 },
+	).toEqual([]);
 	await next.goto("/");
 	await waitReady(next);
 	expect(await next.locator("#log").textContent()).toContain("/data: erased by a factory reset (opfs)");
@@ -375,8 +350,8 @@ test("a trusted checkpoint restored after a failed upload restore keeps its WebV
 test("a trusted restore that fails keeps the untrusted mark", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
 	test.setTimeout(600_000);
-	await page.goto("/");
-	await waitReady(page);
+	await page.goto("/?idle=1");
+	expect((await status(page)).phase).toBe("idle");
 	await page.evaluate(async () => {
 		const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("undroid-checkpoints", { create: true });
 		const writable = await (await dir.getFileHandle("broken.undroid-checkpoint", { create: true })).createWritable();
@@ -385,16 +360,13 @@ test("a trusted restore that fails keeps the untrusted mark", async ({ page }) =
 		localStorage.setItem("undroid:untrusted-data", JSON.stringify(["opfs"]));
 		localStorage.setItem("undroid:pending:opfs", JSON.stringify({ kind: "restore", backend: "opfs", name: "broken", untrusted: false }));
 	});
-	await page.reload();
+	await page.goto("/");
 	await expect.poll(async () => (await status(page)).phase, { timeout: 120_000 }).toBe("error");
 	expect(await page.evaluate(() => localStorage.getItem("undroid:untrusted-data"))).toBe(JSON.stringify(["opfs"]));
 });
 
-test("a second tab cannot reboot", async ({ page, context }) => {
-	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+readyTest("a second tab cannot reboot", async ({ page, context }) => {
 	test.setTimeout(600_000);
-	await page.goto("/");
-	await waitReady(page);
 	const second = await context.newPage();
 	await second.goto("/");
 	await expect.poll(async () => (await status(second)).phase, { timeout: 60_000 }).toBe("locked");
@@ -409,13 +381,10 @@ test("a second tab cannot reboot", async ({ page, context }) => {
 });
 
 const testApk = process.env.UNDROID_TEST_APK;
+const apkTest = testApk ? readyTest : test.skip;
 
-test("install an APK from an upload, launch it, uninstall it", async ({ page }) => {
-	test.skip(!haveImages || !testApk, "needs the images in run/ and UNDROID_TEST_APK (an arm64-compatible APK)");
+apkTest("install an APK from an upload, launch it, uninstall it", async ({ page }) => {
 	test.setTimeout(900_000);
-	const errors = watchErrors(page);
-	await page.goto("/");
-	await waitReady(page);
 	const name = testApk.split("/").pop();
 	const installUpload = async () => {
 		await page.setInputFiles("#agent-upload", testApk);
@@ -444,7 +413,6 @@ test("install an APK from an upload, launch it, uninstall it", async ({ page }) 
 
 	expect((await call(page, "uninstall", { pkg: first.pkg })).ok).toBe(true);
 	expect((await shell(page, { cmd: `pm path ${first.pkg}` })).exitCode).not.toBe(0);
-	expect(errors).toEqual([]);
 });
 
 const callError = (page, name, args = {}) =>
@@ -598,7 +566,9 @@ const saveButton = "#cp-save button[type=submit]";
 const cpItem = (page, name) => page.locator("#cp-list li", { hasText: name });
 
 async function typeName(page, name) {
-	await page.click("#cp-name");
+	const field = page.locator("#cp-name");
+	await field.click();
+	await field.fill("");
 	await page.keyboard.type(name);
 }
 
@@ -619,11 +589,8 @@ test("the panel shows Device and Checkpoints without booting", async ({ page }) 
 	expect(errors).toEqual([]);
 });
 
-test("typing a checkpoint name types into the field, not into Android", async ({ page }) => {
-	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+readyTest("typing a checkpoint name types into the field, not into Android", async ({ page }) => {
 	test.setTimeout(600_000);
-	await page.goto("/");
-	await waitReady(page);
 	const servedView = async () => (await shell(page, { cmd: "dumpsys input_method | grep -o 'mServedView=[^ }]*' | head -1" })).stdout;
 	await expect.poll(servedView, { timeout: 60_000 }).not.toBe("");
 	const before = await servedView();
@@ -636,11 +603,8 @@ test("typing a checkpoint name types into the field, not into Android", async ({
 	expect(await servedView()).toBe(before);
 });
 
-test("clicking the phone after the name field sends typing to Android", async ({ page }) => {
-	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+readyTest("clicking the phone after the name field sends typing to Android", async ({ page }) => {
 	test.setTimeout(600_000);
-	await page.goto("/");
-	await waitReady(page);
 	const events = "/data/local/tmp/undroid-ev";
 	await shell(page, { cmd: `rm -f ${events}; setsid sh -c 'timeout 8 getevent -q > ${events} 2>&1' > /dev/null 2>&1 < /dev/null & sleep 1` });
 	await typeName(page, "x");

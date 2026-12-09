@@ -1,28 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { existsSync } from "node:fs";
-
-const images = ["kernel.wasm", "base.cpio", "system.img", "vendor.img"];
-const haveImages = images.every((f) => existsSync(new URL(`../../run/${f}`, import.meta.url)));
-
-async function cspComplaints(page, context) {
-	const seen = [];
-	context.on("console", (m) => {
-		if (/Content.Security.Policy/i.test(m.text())) seen.push(`${m.worker() ? `worker ${m.worker().url()}` : "page"}: ${m.text()}`);
-	});
-	await context.route("**/__csp-report", async (route) => {
-		const report = JSON.parse(route.request().postData() ?? "{}")["csp-report"] ?? {};
-		seen.push(`report from ${report["source-file"] || report["document-uri"]}: ${report["effective-directive"]} refused ${report["blocked-uri"]}`);
-		await route.fulfill({ status: 204 });
-	});
-	await page.route((url) => url.pathname === "/", async (route) => {
-		if (!route.request().isNavigationRequest()) return route.fallback();
-		const response = await route.fetch();
-		const headers = response.headers();
-		headers["content-security-policy"] += "; report-uri /__csp-report";
-		await route.fulfill({ response, headers });
-	});
-	return seen;
-}
+import { cspComplaints, readyTest } from "./android-fixture.mjs";
 
 test("the page comes with a CSP that trusts its scripts by nonce", async ({ page }) => {
 	const res = await page.goto("/?idle=1");
@@ -33,25 +10,16 @@ test("the page comes with a CSP that trusts its scripts by nonce", async ({ page
 
 test("the page runs with its CSP and nothing is refused", async ({ page, context }) => {
 	const refused = await cspComplaints(page, context);
-	await page.addInitScript(() => {
-		addEventListener("securitypolicyviolation", (e) => console.error(`Content-Security-Policy refused ${e.blockedURI} (${e.violatedDirective})`));
-	});
 	await page.goto("/?idle=1");
 	await expect(page.locator("#log")).toContainText("idle: not booting");
 	await page.locator('#chip-net [aria-pressed="false"]').hover();
 	expect(refused).toEqual([]);
 });
 
-test("Android boots with the CSP and nothing is refused, in the page or a worker", async ({ page, context }) => {
-	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+readyTest("Android boots with the CSP and nothing is refused, in the page or a worker", async ({ page, phone }) => {
 	test.setTimeout(600_000);
-	const refused = await cspComplaints(page, context);
-	await page.addInitScript(() => {
-		addEventListener("securitypolicyviolation", (e) => console.error(`Content-Security-Policy refused ${e.blockedURI} (${e.violatedDirective})`));
-	});
-	await page.goto("/");
 	await expect(page.locator("#log")).toContainText("Android is ready (boot completed)", { timeout: 540_000 });
-	expect(refused).toEqual([]);
+	expect(phone.refused).toEqual([]);
 });
 
 test("the error screen's Reload button reloads the page", async ({ page }) => {
