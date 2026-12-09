@@ -20,7 +20,7 @@ import { watchRelayNotice } from "./relay-notice.js";
 import { checkSupport, createAudioOut, createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse, resetDataDisk, gzipBlob, importDataDisk } from "./sdk/web.mjs";
 import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
 import { createTouchScreen } from "./touch.js";
-import { BROWSERS, keepStorage, supportFailure, webgl2Renderer } from "./support.js";
+import { isolationFailure, keepStorage, supportFailure, webgl2Renderer } from "./support.js";
 import { createReadiness } from "./agent/readiness.js";
 import { AgentError, createGate, createJobs, createQueue, createRegistry } from "./agent/core.js";
 import { ENABLED_KEY, agentToolsEnabled, callSummary, exposeWindow, registerWebMcp, webMcpAvailable } from "./agent/adapters.js";
@@ -1063,8 +1063,10 @@ async function main() {
 	const cpus = guestCpus(), mem = guestMem();
 	ui.stage("Checking browser support…", 1);
 	// What this browser lacks for Android here, said plainly
-	if (!crossOriginIsolated || typeof SharedArrayBuffer === "undefined")
-		return ui.error("This browser can't run it", `Android needs shared memory between threads (cross-origin isolation), which this browser or page does not allow. Try ${BROWSERS}.`);
+	if (!crossOriginIsolated || typeof SharedArrayBuffer === "undefined") {
+		const { title, text } = isolationFailure(navigator.userAgent);
+		return ui.error(title, text);
+	}
 	const support = await checkSupport();
 	if (!support.ok) {
 		log(`unsupported: ${support.problems.join("; ")}`);

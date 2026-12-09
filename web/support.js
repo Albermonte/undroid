@@ -2,6 +2,22 @@
 
 export const BROWSERS = "Chrome or Edge 137+, Firefox 153+ or Safari 27+";
 
+const IN_APP_BROWSER = /; wv\)|Instagram|FBAN|FBAV|TwitterAndroid|Twitter for|Line\/|Snapchat|LinkedInApp|musical_ly|BytedanceWebview/;
+
+/** What the page says when the browser gives it no shared memory between threads. */
+export function isolationFailure(userAgent) {
+	if (IN_APP_BROWSER.test(userAgent)) {
+		return {
+			title: "Open this page in your browser",
+			text: `This app's built-in browser can't run Android here: it does not give the page shared memory between threads. Open the page in ${BROWSERS}, from the app's menu or by copying the link.`,
+		};
+	}
+	return {
+		title: "This browser can't run it",
+		text: `Android needs shared memory between threads (cross-origin isolation), which this browser or page does not allow. Try ${BROWSERS}.`,
+	};
+}
+
 /**
  * What the page says when checkSupport() finds the kernel cannot run here,
  * or null when it can.
