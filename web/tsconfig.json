@@ -13,5 +13,5 @@
 		"skipLibCheck": true
 	},
 	"files": ["android.js", "screen-page.js", "../types/web/window.d.ts"],
-	"include": ["agent/*.js", "computer/*.js"]
+	"include": ["agent/*.js", "camera/*.js", "computer/*.js"]
 }
