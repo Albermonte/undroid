@@ -9,6 +9,11 @@ arm64 Docker builder.
 Use a fresh source directory and a fresh Docker volume for each release.
 The Linux kernel source needs a case-sensitive filesystem.
 
+The image pins Zig, Node and the apt.llvm.org signing key by SHA-256. To bump
+Zig or Node, take the new checksum from `ziglang.org/download/index.json` or
+`nodejs.org/dist/vX/SHASUMS256.txt`. To bump the key, check its fingerprint
+(6084 F3CF 814B 57C1 CF12 EFD5 15CF 4D18 AF4F 7421), then hash the file.
+
 ```sh
 pnpm install --frozen-lockfile
 version=$(node -p "require('./package.json').dependencies.unkernel")
