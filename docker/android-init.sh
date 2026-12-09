@@ -63,7 +63,16 @@ if [ -f $A/vendor/etc/init/redroid.common.rc ]; then
 	# (system:graphics, 0775): an app could otherwise take hwcomposer.sock
 	RC=$A/vendor/etc/init/redroid.common.rc
 	if grep -q 'rm -rf /dev/input' $RC; then
-		sed -e '/rm -rf \/dev\/input/d' -e 's:^\( *mkdir /ipc\) 0777$:\1 0775 system graphics:' $RC > /tmp/redroid.common.rc
+		{
+			sed -e '/rm -rf \/dev\/input/d' -e 's:^\( *mkdir /ipc\) 0777$:\1 0775 system graphics:' $RC
+			# redroid turns Codec2, Android's only audio and video codecs, off
+			# at early-init unless the kernel has a DMA heap
+			# (/dev/dma_heap/system), which this one lacks: turn them back on
+			# (init runs after early-init), with buffers from gralloc. Pool
+			# mask bits: ION 16, BUFFERQUEUE 18, BLOB 19
+			printf '%s\n' '' 'on init' '    setprop debug.stagefright.ccodec 4' \
+				"    setprop debug.stagefright.c2-poolmask $((1 << 16 | 1 << 18 | 1 << 19))"
+		} > /tmp/redroid.common.rc
 		mount --bind /tmp/redroid.common.rc $RC
 	fi
 	# ... and ueventd does not coldboot (ro.cold_boot_done=true), so its
