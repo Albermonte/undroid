@@ -17,8 +17,9 @@
 // (tests, on a local dev server started with UNDROID_TEST_HOOKS=1).
 import { mountFdroid } from "./fdroid.js";
 import { watchRelayNotice } from "./relay-notice.js";
-import { createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse, resetDataDisk, gzipBlob, importDataDisk } from "./sdk/web.mjs";
+import { checkSupport, createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse, resetDataDisk, gzipBlob, importDataDisk } from "./sdk/web.mjs";
 import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
+import { BROWSERS, keepStorage, supportFailure, webgl2Renderer } from "./support.js";
 import { createReadiness } from "./agent/readiness.js";
 import { AgentError, createGate, createJobs, createQueue, createRegistry } from "./agent/core.js";
 import { ENABLED_KEY, agentToolsEnabled, callSummary, exposeWindow, registerWebMcp, webMcpAvailable } from "./agent/adapters.js";
@@ -991,22 +992,19 @@ async function beforeFirstReady(exec, backend) {
 // A first WebGL context can block its thread for a second while the GPU
 // process starts (SwiftShader), so the check runs in a throwaway worker.
 // Android draws on this thread, which can have WebGL 2 when a worker has not.
-function webgl2Usable() {
-	const onThisThread = () => {
-		const gl = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(1, 1).getContext("webgl2") : null;
-		gl?.getExtension("WEBGL_lose_context")?.loseContext();
-		return !!gl;
-	};
-	const source = 'postMessage(typeof OffscreenCanvas === "function" && !!new OffscreenCanvas(1, 1).getContext("webgl2"))';
-	const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+/** @returns {Promise<string>} the renderer's name, "" without WebGL 2 */
+function findWebgl2() {
+	const scratchCanvas = () => (typeof OffscreenCanvas === "function" ? new OffscreenCanvas(1, 1) : null);
+	const onThisThread = () => webgl2Renderer(scratchCanvas());
+	const url = URL.createObjectURL(new Blob([`postMessage((${webgl2Renderer})((${scratchCanvas})()))`], { type: "text/javascript" }));
 	return new Promise((resolve) => {
 		const worker = new Worker(url);
-		const done = (/** @type {boolean} */ ok) => {
+		const done = (/** @type {string} */ renderer) => {
 			worker.terminate();
 			URL.revokeObjectURL(url);
-			resolve(ok);
+			resolve(renderer);
 		};
-		worker.onmessage = (e) => done(e.data === true || onThisThread());
+		worker.onmessage = (e) => done((typeof e.data === "string" && e.data) || onThisThread());
 		worker.onerror = () => done(onThisThread());
 	});
 }
@@ -1016,9 +1014,17 @@ async function main() {
 	ui.stage("Checking browser support…", 1);
 	// What this browser lacks for Android here, said plainly
 	if (!crossOriginIsolated || typeof SharedArrayBuffer === "undefined")
-		return ui.error("This browser can't run it", "Android needs shared memory between threads (cross-origin isolation), which this browser or page does not allow. Try a current Chrome, Edge, Firefox or Safari.");
-	if (!(await webgl2Usable()))
+		return ui.error("This browser can't run it", `Android needs shared memory between threads (cross-origin isolation), which this browser or page does not allow. Try ${BROWSERS}.`);
+	const support = await checkSupport();
+	if (!support.ok) {
+		log(`unsupported: ${support.problems.join("; ")}`);
+		const { title, text } = supportFailure(support);
+		return ui.error(title, text);
+	}
+	const renderer = await findWebgl2();
+	if (!renderer)
 		return ui.error("No WebGL 2", "Android's graphics run on WebGL 2, which this browser has turned off or does not have. Check that hardware acceleration is on.");
+	log(`webgl2: ${renderer}`);
 	const piecesAtStart = beforeCutoff(cachedPieces(() => globalThis.caches));
 	ui.stage("Locating Android images…", 2);
 	const useWayland = q.get("wayland") !== "0";
@@ -1150,6 +1156,7 @@ async function main() {
 	const st = paint(vm, canvas, () => wl.active);
 	if (useWayland) wl = attachWayland(vm, box, stage, canvas, (active) => { if (!active) st.kick(); });
 	wireInput(vm, box);
+	readiness.untilReady().then(() => keepStorage(navigator.storage)).then((kept) => log(`storage persistence: ${kept}`), () => {});
 	boundCapture = (o) => capture({ kmsCanvas: canvas, wl, screen: screenSize }, o);
 	void autotaps(vm);
 	// The app flushes the guest's disks on quit and when hidden (KW.sync()).

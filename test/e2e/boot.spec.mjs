@@ -197,6 +197,22 @@ test("a browser with no WebGL 2 in its workers or its page is told it is missing
 	await expect(page.locator("#error-title")).toHaveText("No WebGL 2");
 });
 
+test("the log names the WebGL 2 renderer", async ({ page }) => {
+	await page.goto("/");
+	await expect(page.locator("#log")).toContainText(/webgl2: \S/);
+});
+
+test("a browser without JSPI is told what it lacks", async ({ page }) => {
+	await page.addInitScript(() => {
+		Reflect.deleteProperty(WebAssembly, "Suspending");
+		Reflect.deleteProperty(WebAssembly, "promising");
+	});
+	await page.goto("/");
+	await expect(page.locator("#error")).toBeVisible();
+	await expect(page.locator("#error-title")).toHaveText("This browser can't run it");
+	await expect(page.locator("#error-text")).toContainText("WebAssembly stack switching (JSPI)");
+});
+
 test("boots Android to boot_completed", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
 	test.setTimeout(600_000);

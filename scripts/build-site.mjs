@@ -66,6 +66,7 @@ const pageBin = [
 	"computer",
 	"screen.js",
 	"screen-page.js",
+	"support.js",
 	"sw.js",
 	"favicon.svg",
 	"og.png",
