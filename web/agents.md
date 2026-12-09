@@ -172,6 +172,13 @@ The browser keeps the pairing, so the page links again by itself after a
 reload while the helper runs. Forget in the Computer row ends the pairing
 and closes open adb connections.
 
+Run the helper in its own process. If a script starts it in-process with
+`startBridge()` from `scripts/bridge/server.mjs`, that process must not
+call adb with `execFileSync` or `spawnSync`. While the sync call blocks
+Node's event loop, the helper relays nothing: `adb devices` still lists
+`device`, but `adb shell`, `push` and `install` hang until they time out.
+Call adb with the async `execFile` or `spawn` instead.
+
 `status().computer` has these fields:
 
 | Field | Meaning |
