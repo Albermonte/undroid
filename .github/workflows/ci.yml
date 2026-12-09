@@ -30,6 +30,7 @@ jobs:
       - run: pnpm run typecheck
       - run: sudo apt-get update -q && sudo apt-get install -y busybox python3
       - run: pnpm test
+        timeout-minutes: 5
       - run: pnpm run fetch:assets
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - name: Build test APK
