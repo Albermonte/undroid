@@ -263,6 +263,12 @@ test("a reset marker left by a closed tab runs in the next one", async ({ page, 
 	await page.evaluate(() => localStorage.setItem("undroid:pending:opfs", JSON.stringify({ kind: "reset", backend: "opfs" })));
 	await page.close();
 	const next = await context.newPage();
+	// Chromium can finish closing the tab before releasing its disk locks.
+	await next.goto("/?idle=1");
+	await expect.poll(
+		() => next.evaluate(async () => (await navigator.locks.query()).held?.filter((lock) => lock.name?.startsWith("kwdisk:"))),
+		{ timeout: 30_000 },
+	).toEqual([]);
 	await next.goto("/");
 	await waitReady(next);
 	expect(await next.locator("#log").textContent()).toContain("/data: erased by a factory reset (opfs)");
