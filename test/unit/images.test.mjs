@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zstdCompressSync } from "node:zlib";
-import { fetchImages, siteInputs } from "../../scripts/images.mjs";
+import { assertReleaseAssets, fetchImages, siteInputs } from "../../scripts/images.mjs";
 
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 const pin = (b) => ({ size: b.length, sha256: sha256(b) });
@@ -103,4 +103,36 @@ test("siteInputs names the /data template the page asks for", () => {
 	assert.equal(inputs.template, "data-x-preboot-9.kwsparse.gz");
 	assert.deepEqual(inputs.required, ["kernel.wasm", "base.cpio", "data-x-preboot-9.kwsparse.gz", "system.img", "vendor.img"]);
 	assert.deepEqual(inputs.optional, ["webview.apk"]);
+});
+
+test("fetchImages: two concurrent fetches of one image both succeed", async (t) => {
+	const file = Buffer.from("pinned image fixture");
+	const compressed = zstdCompressSync(file);
+	const dir = tempDir(t);
+	const sources = [];
+	const realFetch = globalThis.fetch;
+	t.after(() => { globalThis.fetch = realFetch; });
+	globalThis.fetch = async () => new Response(new ReadableStream({ start: (controller) => { sources.push(controller); } }));
+	const manifest = { release: "https://unused.invalid", files: { "disk.img": pin(file) } };
+
+	const first = fetchImages({ manifest, dir, log: quiet });
+	const second = fetchImages({ manifest, dir, log: quiet });
+	while (sources.length < 2) await new Promise(setImmediate);
+	await new Promise((r) => setTimeout(r, 50));
+	for (const source of sources) {
+		source.enqueue(compressed);
+		source.close();
+		await new Promise((r) => setTimeout(r, 50));
+	}
+
+	await Promise.all([first, second]);
+	assert.deepEqual(readFileSync(join(dir, "disk.img")), file);
+	assert.deepEqual(readdirSync(dir), ["disk.img"]);
+});
+
+test("assertReleaseAssets accepts a release with every asset and names the missing ones otherwise", () => {
+	const names = ["kernel.wasm", "system.img"];
+	assertReleaseAssets("images-a", names, ["system.img.zst", "kernel.wasm.zst", "extra.zst"]);
+	assert.throws(() => assertReleaseAssets("images-a", names, ["kernel.wasm.zst"]), /images-a lacks system\.img\.zst/);
+	assert.throws(() => assertReleaseAssets("images-a", names, []), /kernel\.wasm\.zst, system\.img\.zst/);
 });
