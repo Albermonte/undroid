@@ -4,9 +4,11 @@
 # root android-chroot.sh assembles, with a minimal /vendor, then report how
 # far the boot got: init's log, the running processes, properties, services.
 #   android-init.sh [seconds]   (how long to let it boot, default 60)
+#   REPORT=0 android-init.sh    (no report: run until init ends, then say why)
 WAIT=${1:-60}
 A=/android
-/mnt/host/android-chroot.sh none >/dev/null 2>&1
+/mnt/host/android-chroot.sh none
+[ -x $A/system/bin/init ] || { echo "android-init.sh: no Android init at $A/system/bin/init (is system.img attached?)"; exit 1; }
 if [ "${UNDROID_UNTRUSTED_DATA:-0}" = 1 ]; then
 	grep -q "^/dev/[^ ]* $A/data ext4 " /proc/mounts || { echo "untrusted data disk did not mount"; exit 5; }
 	rm -rf $A/data/misc/undroid-webview.path $A/data/system/environ/classpath
@@ -63,7 +65,16 @@ if [ -f $A/vendor/etc/init/redroid.common.rc ]; then
 	# (system:graphics, 0775): an app could otherwise take hwcomposer.sock
 	RC=$A/vendor/etc/init/redroid.common.rc
 	if grep -q 'rm -rf /dev/input' $RC; then
-		sed -e '/rm -rf \/dev\/input/d' -e 's:^\( *mkdir /ipc\) 0777$:\1 0775 system graphics:' $RC > /tmp/redroid.common.rc
+		{
+			sed -e '/rm -rf \/dev\/input/d' -e 's:^\( *mkdir /ipc\) 0777$:\1 0775 system graphics:' $RC
+			# redroid turns Codec2, Android's only audio and video codecs, off
+			# at early-init unless the kernel has a DMA heap
+			# (/dev/dma_heap/system), which this one lacks: turn them back on
+			# (init runs after early-init), with buffers from gralloc. Pool
+			# mask bits: ION 16, BUFFERQUEUE 18, BLOB 19
+			printf '%s\n' '' 'on init' '    setprop debug.stagefright.ccodec 4' \
+				"    setprop debug.stagefright.c2-poolmask $((1 << 16 | 1 << 18 | 1 << 19))"
+		} > /tmp/redroid.common.rc
 		mount --bind /tmp/redroid.common.rc $RC
 	fi
 	# ... and ueventd does not coldboot (ro.cold_boot_done=true), so its
@@ -73,6 +84,18 @@ if [ -f $A/vendor/etc/init/redroid.common.rc ]; then
 		[ -c "$e" ] && chown 0:1004 "$e" && chmod 0660 "$e"
 	done
 	[ -c /dev/video0 ] && chown 1000:1006 /dev/video0 && chmod 0660 /dev/video0
+	# Sound: the page plays the sound card (kwsnd) with Web Audio. redroid's
+	# primary audio HAL plays nothing; audio_hw.c (docker/audio) plays the
+	# card's OSS device, which audioserver opens through the audio group
+	# (AID_AUDIO)
+	for s in /dev/dsp /dev/snd/*; do
+		[ -c "$s" ] && chown 0:1005 "$s" && chmod 0660 "$s"
+	done
+	HAL=$A/vendor/lib64/hw/audio.primary.default.so
+	if [ -c /dev/dsp ] && [ -f /mnt/host/audio.primary.undroid.so.gz ] && [ -f $HAL ] && ! grep -q " $HAL " /proc/mounts; then
+		gunzip -c /mnt/host/audio.primary.undroid.so.gz > /tmp/audio.primary.so && chmod 644 /tmp/audio.primary.so &&
+			mount --bind /tmp/audio.primary.so $HAL
+	fi
 	# slow emulated hardware: the framework scales its watchdog and ANR
 	# timeouts by ro.hw_timeout_multiplier (as Cuttlefish and the emulator do).
 	# adbd listens on vsock only: with no listen address it also opens
@@ -205,6 +228,17 @@ if [ -f $W ] && grep -q "^service vendor.audio-hal" $W; then
 		{print}' $W > /tmp/init.waydroid.rc
 	mount --bind /tmp/init.waydroid.rc $W
 fi
+# Update the saved home before Launcher3 reads it, using its own UID.
+home=/data/data/com.android.launcher3/databases
+aurora=$A/system/product/etc/init/aurora.rc
+if [ "${UNDROID_UNTRUSTED_DATA:-0}" != 1 ] && [ -f "$aurora" ] && [ -f "$A/system/product/app/FDroid/FDroid.apk" ] &&
+	[ -f "$A$home/launcher_4_by_4.db" ] && [ ! -e "$A$home/.undroid-fdroid-home" ]; then
+	uid=$(stat -c %u "$A$home/launcher_4_by_4.db")
+	if [ "$uid" -ge 10000 ] && [ "$uid" -le 19999 ] && cp /mnt/host/android-fdroid-home.sh "$A/dev/undroid-fdroid-home.sh"; then
+		{ cat "$aurora"; printf '\non post-fs-data\n    exec u:r:shell:s0 %s %s -- /system/bin/logwrapper /system/bin/sh /dev/undroid-fdroid-home.sh\n' "$uid" "$uid"; } > /tmp/aurora-home.rc
+		mount --bind /tmp/aurora-home.rc "$aurora"
+	fi
+fi
 # Overlay the launcher helper: never delete live widgets; only drop a gutted DB.
 U=$A/system/etc/init/undroid-launcher.rc
 if [ -f $U ]; then
@@ -232,12 +266,14 @@ exit 0
 EOF
 	mount --bind /tmp/undroid-fix-launcher.sh $A/system/bin/undroid-fix-launcher.sh 2>/dev/null || true
 fi
-# The 32-bit strip removed programs init still names (mediaserver, drmserver,
-# the Waydroid composer and camera HALs). init restarts a missing program for
-# the whole boot. APEX bins live under /apex, empty until init mounts it, so
-# only /system and /vendor are checked. A stub keeps `updatable`: init lets an
-# APEX replace only an updatable service (adbd lives in com.android.adbd).
+# Waydroid only: the 32-bit strip removed programs its init still names
+# (mediaserver, drmserver, the Waydroid composer and camera HALs). init
+# restarts a missing program for the whole boot. APEX bins live under /apex,
+# empty until init mounts it, so only /system and /vendor are checked. A stub
+# keeps `updatable`: init lets an APEX replace only an updatable service (adbd
+# lives in com.android.adbd).
 n=0
+[ -f $A/vendor/etc/init/redroid.common.rc ] ||
 for rc in $A/system/etc/init/*.rc $A/system/etc/init/hw/*.rc; do
 	[ -f "$rc" ] || continue
 	out=/tmp/rc-missing.${rc##*/}
@@ -322,16 +358,27 @@ fi
 # /proc/sysrq-trigger is a null node on Alpine's /tmp (nodev: writes fail).
 # Its own node, not /dev/null: init.rc makes it root:system 0220.
 rm -f /tmp/sysrq-null && mknod -m 666 /tmp/sysrq-null c 1 3
-# After the pivot only shell built-ins are left (Alpine's tools need its
-# loader): clear the environment and exec init.
-unshare -p -f -m -u sh -c "{ [ -w /proc/sys/kernel/osrelease ] && echo $RELEASE > /proc/sys/kernel/osrelease || true; } &&
+# init sets ro.boottime.init from FIRST_STAGE_STARTED_AT, boot clock in ns:
+# here the start of the init below (/proc/uptime counts the boot clock).
+STARTED_AT=$(awk '{printf "%.0f", $1 * 1e9}' /proc/uptime)
+# After the pivot only shell built-ins run: Alpine's programs are under the
+# old root, and Android's need the linker in /apex, empty until init mounts
+# it. So init's environment is cleared before (env -i, with Alpine's PATH for
+# the steps up to the pivot), and after it the shell unsets its own variables.
+env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin unshare -p -f -m -u sh -c "{ [ -w /proc/sys/kernel/osrelease ] && echo $RELEASE > /proc/sys/kernel/osrelease || true; } &&
 	mount --make-rprivate / && mount -t proc proc $A/proc && mount --bind /tmp/sysrq-null $A/proc/sysrq-trigger && cd $A &&
-	pivot_root . debug_ramdisk/.oldroot && cd / &&
-	for v in \$(export -p | sed -n 's/^export \([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p'); do unset \$v; done &&
-	export PATH=/system/bin INIT_STARTED_AT=$(date +%s)000000000 &&
+	pivot_root . debug_ramdisk/.oldroot && cd / && unset OLDPWD PWD SHLVL &&
+	export PATH=/system/bin FIRST_STAGE_STARTED_AT=$STARTED_AT &&
 	exec /system/bin/init ${INIT_STAGE:-selinux_setup}" </dev/null >/tmp/init.out 2>&1 &
 INIT=$!
 /mnt/host/android-verify-watch.sh </dev/null >/tmp/verify-watch.log 2>&1 &
+if [ "${REPORT:-1}" = 0 ]; then
+	wait $INIT
+	ended=$?
+	last=$(tail -n 1 /tmp/init.out)
+	echo "android-init.sh: Android's init ended (exit $ended)${last:+: $last}"
+	exit 1
+fi
 i=0
 while [ $i -lt $WAIT ] && kill -0 $INIT 2>/dev/null; do sleep 5; i=$((i + 5)); done
 kill -0 $INIT 2>/dev/null && echo "=== init still running after ${i}s" || echo "=== init exited after ${i}s"

@@ -9,11 +9,11 @@ importers:
   .:
     dependencies:
       unkernel:
-        specifier: 0.3.0-261202-b033dc7
-        version: 0.3.0-261202-b033dc7
+        specifier: 0.3.0-261208-e33fa0c
+        version: 0.3.0-261208-e33fa0c
       wland:
-        specifier: 0.1.0-261125-0023837
-        version: 0.1.0-261125-0023837
+        specifier: 0.1.0-261208-e72f4c9
+        version: 0.1.0-261208-e72f4c9
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -24,6 +24,9 @@ importers:
       '@types/node':
         specifier: ^24.19.4
         version: 24.19.4
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       eslint:
         specifier: ^10.16.0
         version: 10.16.0
@@ -1106,8 +1109,8 @@ packages:
   unenv@2.0.0-rc.24:
     resolution: {integrity: sha512-i7qRCmY42zmCwnYlh9H2SvLEypEFGye5iRmEMKjcGi7zk9UquigRjFtTLz0TYqr0ZGLZhaMHl/foy1bZR+Cwlw==}
 
-  unkernel@0.3.0-261202-b033dc7:
-    resolution: {integrity: sha512-j09cYr6iNkv9sNRKbfXKmZx1JFe2E8VY4rOPB8pMw1zOg/vAIl6Mm51CRRfqr+xyhFYkZ8x6CuEvJQmzO9kfaw==}
+  unkernel@0.3.0-261208-e33fa0c:
+    resolution: {integrity: sha512-6+to7Y3fOcTYrIeR5dzPgK3lRAcPTcl1NeNhL39yTIuWvCXGcv9DSfIYG0dAMlgvGYcsYO5afTVQcGSrYNs0CQ==}
     engines: {node: '>=24'}
     hasBin: true
 
@@ -1129,8 +1132,8 @@ packages:
     engines: {node: '>= 8'}
     hasBin: true
 
-  wland@0.1.0-261125-0023837:
-    resolution: {integrity: sha512-MYZxL0g8ZYkraRWNCbZjHB7cNLtCgJ6EEqQsVUuX8Sp1K2k3ymmgugd/JmF5ghv6bgLGENXUGdbhElQ4UBc2sg==}
+  wland@0.1.0-261208-e72f4c9:
+    resolution: {integrity: sha512-39fQYg5H8MpqIjk5wNiKUWgLmUt7lDdP6awqsVP3YmWY7tATM5pJkilF0efVVWQyQfmyuisKUgXj7+eVpdcvzw==}
     engines: {node: '>=18'}
     hasBin: true
 
@@ -2082,7 +2085,7 @@ snapshots:
     dependencies:
       pathe: 2.0.3
 
-  unkernel@0.3.0-261202-b033dc7: {}
+  unkernel@0.3.0-261208-e33fa0c: {}
 
   uri-js@4.4.1:
     dependencies:
@@ -2101,7 +2104,7 @@ snapshots:
     dependencies:
       isexe: 2.0.0
 
-  wland@0.1.0-261125-0023837: {}
+  wland@0.1.0-261208-e72f4c9: {}
 
   word-wrap@1.2.5: {}
 

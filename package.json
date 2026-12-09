@@ -7,31 +7,33 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.2"
   },
   "scripts": {
     "dev": "node scripts/serve.mjs",
     "bridge": "node scripts/bridge.mjs",
+    "bridge:pack": "node scripts/pack-bridge.mjs",
     "fetch-alpine": "node scripts/fetch-alpine.mjs",
     "build": "node scripts/build-site.mjs",
-    "build:ci": "pnpm run fetch-alpine && pnpm run fetch-images && pnpm run build",
+    "fetch:assets": "pnpm run fetch-alpine && pnpm run fetch-images",
     "fetch-images": "node scripts/images.mjs fetch",
     "publish-images": "node scripts/images.mjs publish",
     "preview": "wrangler dev",
     "deploy": "wrangler deploy",
     "lint": "eslint . && node scripts/lint-sh.mjs",
-    "typecheck": "wrangler types .build/worker-configuration.d.ts > /dev/null && tsc -p tsconfig.json && tsc -p test/e2e/tsconfig.json && tsc -p web/tsconfig.json && tsc -p web/tsconfig.sw.json && tsc -p cloudflare/tsconfig.json",
-    "test": "node --experimental-vm-modules --disable-warning=ExperimentalWarning --test \"test/unit/*.test.mjs\"",
+    "typecheck": "mkdir -p .build && wrangler types .build/worker-configuration.d.ts > /dev/null && tsc -p tsconfig.json && tsc -p test/e2e/tsconfig.json && tsc -p web/tsconfig.json && tsc -p web/tsconfig.sw.json && tsc -p cloudflare/tsconfig.json",
+    "test": "node --experimental-vm-modules --disable-warning=ExperimentalWarning --test --test-timeout=60000 \"test/unit/*.test.mjs\"",
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "unkernel": "0.3.0-261202-b033dc7",
-    "wland": "0.1.0-261125-0023837"
+    "unkernel": "0.3.0-261208-e33fa0c",
+    "wland": "0.1.0-261208-e72f4c9"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",
     "@types/node": "^24.19.4",
+    "esbuild": "0.28.2",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
     "typescript": "^7.0.2",

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import vm from "node:vm";
 
 const ORIGIN = "https://undroid.test";
@@ -25,7 +25,7 @@ function site({ name = "disk", piece = 1024, size = 3 * 1024 + 300, zero = [1], 
 	return { bytes, files };
 }
 
-function cacheStorage() {
+function cacheStorage({ put = async (m, k, res) => { m.set(k, res); } } = {}) {
 	const stores = new Map();
 	const key = (r) => new URL(typeof r === "string" ? r : r.url, ORIGIN).href;
 	const open = async (name) => {
@@ -33,7 +33,7 @@ function cacheStorage() {
 		const m = stores.get(name);
 		return {
 			match: async (r) => m.get(key(r))?.clone(),
-			put: async (r, res) => { m.set(key(r), res); },
+			put: async (r, res) => put(m, key(r), res),
 			keys: async () => [...m.keys()].map((u) => new Request(u)),
 			delete: async (r) => m.delete(key(r)),
 		};
@@ -41,15 +41,24 @@ function cacheStorage() {
 	return { open, keys: async () => [...stores.keys()], delete: async (n) => stores.delete(n), stores };
 }
 
-function load(files) {
+function load(files, { put = undefined, failures = new Map() } = {}) {
 	const handlers = {};
 	const fetched = [];
-	const caches = cacheStorage();
+	const waited = [];
+	const pauses = [];
+	const caches = cacheStorage({ put });
 	const fetch = async (url) => {
 		const path = new URL(url, ORIGIN).pathname;
 		fetched.push(path);
+		const failure = failures.get(path)?.shift();
+		if (failure === "drop") throw new TypeError("Failed to fetch");
+		if (failure !== undefined) return new Response("busy", { status: failure });
 		const body = files.get(path);
 		return body === undefined ? new Response("missing", { status: 404 }) : new Response(body);
+	};
+	const setTimeout = (fn, ms) => {
+		pauses.push(ms);
+		return setImmediate(fn);
 	};
 	const self = {
 		addEventListener: (type, fn) => { handlers[type] = fn; },
@@ -57,17 +66,18 @@ function load(files) {
 		clients: { claim: async () => {} },
 	};
 	vm.runInContext(source, vm.createContext({
-		self, caches, fetch, location: new URL(`${ORIGIN}/sw.js`), URL, Request, Response, Blob, DecompressionStream, console,
+		self, caches, fetch, setTimeout, location: new URL(`${ORIGIN}/sw.js`), URL, Request, Response, Blob, DecompressionStream, console,
 	}));
 	const get = async (path, { range = "", method = "GET" } = {}) => {
 		let answer = null;
 		handlers.fetch({
 			request: new Request(`${ORIGIN}${path}`, { method, headers: range ? { range } : {} }),
 			respondWith: (p) => { answer = p; },
+			waitUntil: (p) => { waited.push(p); },
 		});
 		return answer && (await answer);
 	};
-	return { handlers, fetched, caches, get };
+	return { handlers, fetched, waited, pauses, caches, get };
 }
 
 const body = async (res) => new Uint8Array(await res.arrayBuffer());
@@ -122,6 +132,74 @@ test("keeps pieces: a repeat read downloads nothing", async () => {
 	const res = await sw.get("/img/disk.img", { range: "bytes=0-3371" });
 	assert.deepEqual(await body(res), bytes);
 	assert.equal(sw.fetched.length, before);
+});
+
+test("refuses a piece that arrives short and does not keep it", async () => {
+	for (const { i, plain } of [{ i: 0, plain: [] }, { i: 2, plain: [2] }, { i: 3, plain: [] }]) {
+		const { files } = site({ plain });
+		const path = `/img/disk/v1/${String(i).padStart(6, "0")}`;
+		const whole = /** @type {Uint8Array} */ (files.get(path));
+		files.set(path, plain.length ? whole.subarray(0, 100) : gzipSync(gunzipSync(whole).subarray(0, 100)));
+		const sw = load(files);
+		const res = await sw.get("/img/disk.img", { range: `bytes=${i * 1024}-${i * 1024 + 199}` });
+		assert.equal(res.status, 502, `piece ${i}`);
+		assert.match(await res.text(), /000\d+: 100 bytes, not (1024|300)/);
+		await settle();
+		const urls = (await (await sw.caches.open("img-pieces-v2")).keys()).map((r) => r.url);
+		assert.ok(!urls.includes(`${ORIGIN}${path}`), `piece ${i} is not cached`);
+	}
+});
+
+test("fetches a piece again, after a pause, when the connection drops or the server fails", async () => {
+	for (const failure of ["drop", 500, 503, 408, 429]) {
+		const { bytes, files } = site();
+		const sw = load(files, { failures: new Map([["/img/disk/v1/000000", [failure, failure]]]) });
+		const res = await sw.get("/img/disk.img", { range: "bytes=0-99" });
+		assert.equal(res.status, 206, `after ${failure}`);
+		assert.deepEqual(await body(res), bytes.slice(0, 100));
+		assert.equal(sw.fetched.filter((p) => p === "/img/disk/v1/000000").length, 3, `after ${failure}`);
+		assert.equal(sw.pauses.length, 2);
+		assert.ok(sw.pauses[1] > sw.pauses[0] && sw.pauses[0] > 0, "each pause is longer");
+	}
+});
+
+test("gives up on a piece after 3 more tries", async () => {
+	const { files } = site();
+	const sw = load(files, { failures: new Map([["/img/disk/v1/000000", Array(10).fill(503)]]) });
+	const res = await sw.get("/img/disk.img", { range: "bytes=0-99" });
+	assert.equal(res.status, 502);
+	assert.match(await res.text(), /000000: HTTP 503/);
+	assert.equal(sw.fetched.filter((p) => p === "/img/disk/v1/000000").length, 4);
+});
+
+test("does not fetch a missing piece again", async () => {
+	const { files } = site();
+	files.delete("/img/disk/v1/000000");
+	const sw = load(files);
+	const res = await sw.get("/img/disk.img", { range: "bytes=0-99" });
+	assert.equal(res.status, 502);
+	assert.match(await res.text(), /000000: HTTP 404/);
+	assert.equal(sw.fetched.filter((p) => p === "/img/disk/v1/000000").length, 1);
+	assert.deepEqual(sw.pauses, []);
+});
+
+test("fetches the manifest again when the connection drops", async () => {
+	const { bytes, files } = site();
+	const sw = load(files, { failures: new Map([["/img/disk.json", ["drop"]]]) });
+	const res = await sw.get("/img/disk.img", { range: "bytes=0-99" });
+	assert.equal(res.status, 206);
+	assert.deepEqual(await body(res), bytes.slice(0, 100));
+	assert.equal(sw.fetched.filter((p) => p === "/img/disk.json").length, 2);
+});
+
+test("answers a miss before the piece is in the cache", async () => {
+	const { bytes, files } = site();
+	const sw = load(files, { put: () => new Promise(() => {}) });
+	const late = new Promise((r) => setTimeout(r, 1000, "still waiting for cache.put"));
+	const res = await Promise.race([sw.get("/img/disk.img", { range: "bytes=0-99" }), late]);
+	assert.notEqual(res, "still waiting for cache.put");
+	assert.deepEqual(await body(res), bytes.slice(0, 100));
+	assert.ok(sw.waited.length > 0, "the puts are left to event.waitUntil");
 });
 
 test("drops cached pieces of the image's other versions only", async () => {

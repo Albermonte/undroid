@@ -167,6 +167,8 @@ export function defineTools(registry, deps) {
 			["cmd"],
 		),
 		needs: "ready",
+		consequential: true,
+		untrustedContent: true,
 		handler: ({ cmd, timeoutS, maxBytes }) => runInAndroid(deps, cmd, { timeoutS, maxBytes }),
 	});
 
@@ -180,6 +182,7 @@ export function defineTools(registry, deps) {
 			quality: { type: "number", minimum: 0.3, maximum: 1, default: 0.8 },
 		}),
 		needs: "kernel",
+		untrustedContent: true,
 		readOnly: true,
 		handler: (args) => deps.capture(args),
 	});
@@ -269,6 +272,7 @@ export function defineTools(registry, deps) {
 			clear: { type: "boolean", default: false },
 		}),
 		needs: "ready",
+		untrustedContent: true,
 		handler: async ({ tags, ...rest }) => {
 			const tagList = tags
 				?.split(",")
@@ -285,6 +289,7 @@ export function defineTools(registry, deps) {
 		description: "Recent crashes: the crash log buffer (optionally one app's lines), ANR files and tombstones.",
 		inputSchema: schema({ pkg: PKG_PROP, since: { type: "string", maxLength: 64 } }),
 		needs: "ready",
+		untrustedContent: true,
 		readOnly: true,
 		handler: async (args) => parseCrashes((await runInAndroid(deps, crashesCmd(args), { maxBytes: LOGCAT_MAX_BYTES })).stdout),
 	});
@@ -328,6 +333,7 @@ export function defineTools(registry, deps) {
 		description: "Uninstall an app by package name.",
 		inputSchema: schema({ pkg: PKG_PROP }, ["pkg"]),
 		needs: "ready",
+		untrustedContent: true,
 		destructive: true,
 		handler: async ({ pkg }) => {
 			checkPkg(pkg);
@@ -359,6 +365,7 @@ export function defineTools(registry, deps) {
 			maxNodes: { type: "integer", minimum: 1, maximum: 2000, default: 300 },
 		}),
 		needs: "ready",
+		untrustedContent: true,
 		readOnly: true,
 		handler: async ({ interactiveOnly, maxNodes }) => {
 			for (let attempt = 1; ; attempt++) {
@@ -386,6 +393,7 @@ export function defineTools(registry, deps) {
 			["jobId"],
 		),
 		needs: "any",
+		untrustedContent: true,
 		readOnly: true,
 		handler: ({ jobId, waitS }) => deps.jobs.wait(jobId, waitS),
 	});
@@ -528,6 +536,7 @@ function defineCheckpointTools(registry, deps) {
 		description: "The checkpoints stored in this browser (name, size, date, Android build, untrusted when restored from a file), newest first, and the browser's storage quota.",
 		inputSchema: schema({}),
 		needs: "any",
+		untrustedContent: true,
 		readOnly: true,
 		handler: async () => ({ checkpoints: await deps.store.list(), quota: await deps.quota().catch(() => null) }),
 	});
@@ -678,6 +687,7 @@ function defineInstallTools(registry, deps) {
 		description: "Files staged on the page's #agent-upload input, with the uploadId to pass to install_apk or checkpoint_restore.",
 		inputSchema: schema({}),
 		needs: "any",
+		untrustedContent: true,
 		readOnly: true,
 		handler: () => [...deps.uploads].map(([uploadId, file]) => ({ uploadId, name: file.name, size: file.size })),
 	});
@@ -691,6 +701,7 @@ function defineInstallTools(registry, deps) {
 			oneOfRequired: [["uploadId", "url"]],
 		},
 		needs: "ready",
+		consequential: true,
 		job: true,
 		check: ({ uploadId, url }) => {
 			if (url !== undefined) httpUrl(url);
@@ -777,6 +788,7 @@ function defineLifecycleTools(registry, deps) {
 			"Restart Android's framework (zygote and system_server) without rebooting the kernel. Returns a jobId; the job ends when Android is ready again, with a new boot id. Wait with job.",
 		inputSchema: schema({}),
 		needs: "kernel",
+		consequential: true,
 		job: true,
 		check: () => {
 			if (restarting || deps.readiness.phase === "restarting") throw new AgentError("BUSY", "Android is already restarting");
@@ -817,6 +829,7 @@ function defineLifecycleTools(registry, deps) {
 			"Write the disks and reload the page, which boots Android again with its data kept. Resolves before the reload; call status once the page is back.",
 		inputSchema: schema({}),
 		needs: "unlocked",
+		consequential: true,
 		ownsGate: true,
 		handler: () => pageRestart({ needSync: true }),
 	});

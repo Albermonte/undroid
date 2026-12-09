@@ -10,10 +10,15 @@ import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFi
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { fdroidCatalog } from "./fdroid.mjs";
 import { siteInputs } from "./images.mjs";
+import { minifyModule } from "./minify.mjs";
 import { withOriginTrial } from "./origin-trial.mjs";
+import { withPostHog } from "./posthog-snippet.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// Local builds read .env (variables already set in the environment win)
+if (existsSync(join(root, ".env"))) process.loadEnvFile(join(root, ".env"));
 const out = resolve(process.argv[2] || join(root, ".build/site"));
 const web = resolve(process.argv[3] || join(root, "run"));
 const PIECE = 1 << 20;
@@ -36,8 +41,16 @@ console.log(`origin ${origin}`);
 // the page in web/. workers.dev is not a proxied zone, so
 // Cloudflare cannot auto-insert the snippet.
 const CF_BEACON_TOKEN = process.env.CF_BEACON_TOKEN || "";
+// PostHog (public project token and host), inlined into the hosted HTML's <head>
+// by withPostHog; the page then reaches it as window.posthog. A build without
+// them still works, but sends no events.
+const POSTHOG_PROJECT_TOKEN = process.env.POSTHOG_PROJECT_TOKEN || "";
+const POSTHOG_HOST = process.env.POSTHOG_HOST || "";
+for (const [name, value] of [["POSTHOG_PROJECT_TOKEN", POSTHOG_PROJECT_TOKEN], ["POSTHOG_HOST", POSTHOG_HOST]])
+	if (!value) console.warn(`${name} variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once ${name} is configured`);
 const pageText = [
 	"index.html",
+	"bridge.html",
 	"robots.txt",
 	"sitemap.xml",
 	"llms.txt",
@@ -46,11 +59,19 @@ const pageText = [
 ];
 const pageBin = [
 	"android.js",
+	"fdroid.js",
+	"relay-notice.js",
+	"session-facts.js",
 	"agent",
 	"camera",
 	"computer",
 	"screen.js",
 	"screen-page.js",
+	"support.js",
+	"touch.js",
+	"keyboard.js",
+	"guest-files.js",
+	"disk-sync.js",
 	"sw.js",
 	"favicon.svg",
 	"og.png",
@@ -69,17 +90,25 @@ for (const f of pageText) {
 			text = text.replace("</body>", `${snippet}</body>`);
 	}
 	if (f === "index.html") text = withOriginTrial(text, process.env.WEBMCP_OT_TOKEN);
+	if (f === "index.html") text = withPostHog(text, POSTHOG_PROJECT_TOKEN, POSTHOG_HOST);
 	writeFileSync(join(out, f), text);
 }
 console.log(process.env.WEBMCP_OT_TOKEN ? "WebMCP origin trial token on" : "WebMCP origin trial token skipped (set WEBMCP_OT_TOKEN)");
 console.log(CF_BEACON_TOKEN ? "web analytics beacon on" : "web analytics beacon skipped (set CF_BEACON_TOKEN)");
 for (const f of pageBin) copy(join(page, f), f);
+copy(await fdroidCatalog(), "fdroid-catalog.json");
 
 // The SDK: the browser side only (no type declarations, no Node or CLI
 // entry points, no bundled kernel — the page ships kernel.wasm instead)
 const sdk = join(root, "node_modules/unkernel/dist");
 copy(sdk, "sdk", { filter: (p) => !/\.d\.mts$/.test(p) && !/[/\\](cli|node)\.mjs$/.test(p) && !/unkernel\.wasm$/.test(p) });
 copy(join(root, "node_modules/wland/dist"), "wland", { filter: (p) => !/\.d\.ts$|\.map$/.test(p) });
+for (const f of ["android.js", "sdk/web.mjs", "sdk/_chunks/core.mjs"]) {
+	const file = join(out, f);
+	const { code, map } = await minifyModule(readFileSync(file, "utf8"), f);
+	writeFileSync(file, code);
+	writeFileSync(`${file}.map`, map);
+}
 
 // The kernel, initramfs, /data template, Alpine (the page names its file)
 const js = readFileSync(join(page, "android.js"), "utf8");
@@ -152,6 +181,8 @@ writeFileSync(join(out, "_headers"), `/*
   Cross-Origin-Embedder-Policy: require-corp
   Cross-Origin-Resource-Policy: same-origin
   X-Content-Type-Options: nosniff
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Frame-Options: SAMEORIGIN
 
 # Social crawlers fetch these as cross-origin resources; CORP same-origin
 # on /* would blank the link preview.

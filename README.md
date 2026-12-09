@@ -6,7 +6,38 @@ Android 16 in a browser tab, with [microG](https://microg.org/) in place of Goog
 
 It started from [Undroid](https://github.com/PycKamil/undroid) by [@KamilPyc](https://x.com/KamilPyc), which runs Android 13 (LineageOS 20) the same way. The kernel in the browser is [unkernel](https://unkernel.dev) by [@_pi0_](https://x.com/_pi0_). [NOTICE.md](NOTICE.md) lists everything this project builds on.
 
-Tested in Chrome. The page needs WebGL 2 and cross-origin isolation, which the server sets. There is no Google Play Store, but Aurora Store comes installed and gets apps from Google Play. 32-bit APKs do not run, because the image is 64-bit only.
+Tested in Chrome. The page needs WebGL 2 and cross-origin isolation, which the server sets. F-Droid and Aurora Store come installed. Open F-Droid for free and open source apps, or Aurora Store for apps from Google Play. The image runs 64-bit APKs.
+
+## Roadmap
+
+### Available now
+
+- [x] Run Android 16 in a browser tab with unkernel and a WebGL 2 display.
+- [x] Give Android apps internet access through the site's TCP relay or a paired computer. Switch networking off to test an app offline.
+- [x] Use Google device registration and Cloud Messaging through microG. Both are enabled by default.
+- [x] Search F-Droid apps on the page and install a verified APK directly into Android.
+- [x] Get apps from Google Play through Aurora Store, or drop an arm64 `.apk`, `.apkm`, `.xapk` or `.apks` file onto the phone.
+- [x] Open web content inside Android apps with the built-in Android System WebView.
+- [x] Tap and swipe with touch or a mouse, type with your keyboard, and press Esc or right-click to go back.
+- [x] Hear Android's sound in the tab after your first click or key press. Mute it in the settings panel.
+- [x] Pick a phone's screen size and density, set a custom portrait size, and choose how much CPU and RAM Android gets.
+- [x] Keep installed apps and settings between visits. Save a named checkpoint in the browser or export it to a file for later restore.
+- [x] Load disk images on demand and reuse cached pieces on later visits. Follow startup in the boot log.
+- [x] Restart Android, reboot the phone or factory-reset it from the settings panel.
+- [x] Let an AI agent install and launch apps, tap through screens, read the UI tree and take screenshots. The agent can also run a root shell and inspect logs and crashes. [Agent tools](web/agents.md)
+- [x] Connect your computer's `adb` to the phone. Debug apps in Android Studio, inspect WebViews in Chrome and transfer files. [Computer bridge](packages/bridge/README.md)
+- [x] Add Undroid to your home screen and choose a light, dark or system theme.
+
+### Coming soon
+
+- [ ] Let Android apps use your camera for QR codes and photos.
+- [ ] Reduce the first download and shorten the wait from opening the tab to the Android home screen.
+- [ ] Pick an Android version at startup to test the same APK across releases.
+
+### Ideas
+
+- [ ] Rotate the phone to test apps in landscape.
+- [ ] Copy and paste text between Android and the host computer.
 
 ## Run it
 
@@ -28,7 +59,9 @@ The page is at <http://127.0.0.1:8788/>. `fetch-alpine` downloads the Alpine ima
 | `data-redroid16-preboot-3.kwsparse.gz` | `run/` |
 | `alpine.erofs` | `distros/` |
 
-To build the kernel and images yourself, follow "Android 16: redroid and microG" in [docker/README.md](docker/README.md), copy the results into `run/` and restart the server. The kernel patches are in `patches/kernel/` and `patches/unkernel/`.
+When upgrading from Unkernel `b033dc7` or `8a09fc1`, move the old `run/kernel.wasm` and `run/base.cpio` aside before running the commands above. If your system image predates bundled F-Droid, move `run/system.img` aside as well. You can reuse the vendor image and the `/data` template.
+
+To rebuild the Android kernel or images, follow the [build instructions](docker/README.md#build-the-android-kernel). The kernel patches are in `patches/kernel/` and `patches/unkernel/`.
 
 ## Agents
 

@@ -13,9 +13,9 @@ export async function localNetworkPermission() {
 }
 
 const ERRORS = {
-	format: "Enter the 8-digit code that pnpm bridge shows.",
-	code: "That code did not match. Use the code pnpm bridge shows now.",
-	locked: "Too many wrong codes. Wait 30 seconds, then use the new code pnpm bridge shows.",
+	format: "Enter the 8-digit code that npx @undroid-run/bridge shows.",
+	code: "That code did not match. Use the code npx @undroid-run/bridge shows now.",
+	locked: "Too many wrong codes. Wait 30 seconds, then use the new code npx @undroid-run/bridge shows.",
 };
 
 /** @param {LinkState} s */
@@ -26,7 +26,7 @@ function describe(s) {
 		case "linking":
 			return "Linking…";
 		case "no-helper":
-			return "The helper is not running. Start it with pnpm bridge.";
+			return "The helper is not running. Start it with npx @undroid-run/bridge.";
 		case "permission":
 			return "Chrome needs your permission to reach the helper on this computer.";
 		case "denied":
@@ -34,22 +34,22 @@ function describe(s) {
 		case "busy":
 			return "Another Undroid tab is linked to this computer.";
 		case "forgotten":
-			return "The computer forgot this browser. Enter a new code from pnpm bridge.";
+			return "The computer forgot this browser. Enter a new code from npx @undroid-run/bridge.";
 		case "lost":
 			return s.relayDropped ? "The link to the computer dropped. Android has no internet until it restarts." : "The link to the computer dropped.";
 		default:
 			return s.relayDropped
 				? "Not linked. Android has no internet until it restarts."
-				: "Not linked. Run pnpm bridge on this computer and enter its code.";
+				: "Not linked. Run npx @undroid-run/bridge on this computer and enter its code.";
 	}
 }
 
 /**
  * The Computer row: status, pairing code, Retry, Reboot and Forget.
- * @param {{ link: ReturnType<typeof import("./link.js").createComputerLink>, root: HTMLElement, reboot: () => void }} opts
+ * @param {{ link: ReturnType<typeof import("./link.js").createComputerLink>, root: HTMLElement, reboot: () => void, onPaired?: () => void }} opts
  * @returns {(state: LinkState) => void} render
  */
-export function mountComputerUi({ link, root, reboot }) {
+export function mountComputerUi({ link, root, reboot, onPaired = undefined }) {
 	const el = (id) => /** @type {HTMLElement} */ (root.querySelector(`#${id}`));
 	const status = el("computer-status");
 	const form = /** @type {HTMLFormElement} */ (el("computer-pair"));
@@ -61,7 +61,10 @@ export function mountComputerUi({ link, root, reboot }) {
 	form.addEventListener("submit", async (e) => {
 		e.preventDefault();
 		const s = await link.pair(code.value);
-		if (s.kind === "linked") code.value = "";
+		if (s.kind === "linked") {
+			code.value = "";
+			onPaired?.();
+		}
 	});
 	retry.addEventListener("click", () => void link.connect());
 	forget.addEventListener("click", () => void link.forget());

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ENABLED_KEY, agentToolsEnabled, callSummary, exposeWindow, registerWebMcp } from "../../web/agent/adapters.js";
+import { ENABLED_KEY, agentToolsEnabled, callSummary, exposeWindow, registerWebMcp, webMcpAvailable } from "../../web/agent/adapters.js";
 import { AgentError } from "../../web/agent/core.js";
 
 function memoryStorage(values = {}) {
@@ -51,6 +51,7 @@ function fakeRegistry() {
 		list: () => [
 			{ name: "status", description: "s", inputSchema: { type: "object", properties: {} }, needs: "any", readOnly: true, destructive: false },
 			{ name: "factory_reset", description: "f", inputSchema: { type: "object", properties: {} }, needs: "unlocked", readOnly: false, destructive: true },
+			{ name: "shell", description: "x", inputSchema: { type: "object", properties: {} }, needs: "ready", readOnly: false, destructive: false, consequential: true, untrustedContent: true },
 		],
 		call: async (name, args) => {
 			calls.push([name, args]);
@@ -68,12 +69,13 @@ test("registerWebMcp registers every tool with an abort signal and skips browser
 	const registry = fakeRegistry();
 	const signal = new AbortController().signal;
 	const mc = fakeModelContext();
-	assert.equal(await registerWebMcp({ modelContext: mc }, {}, registry, signal), 2);
+	assert.equal(await registerWebMcp({ modelContext: mc }, {}, registry, signal), 3);
 	assert.deepEqual(
 		mc.tools.map(({ tool }) => [tool.name, tool.description, tool.annotations]),
 		[
-			["status", "s", { readOnlyHint: true, consequentialHint: false }],
-			["factory_reset", "f", { readOnlyHint: false, consequentialHint: true }],
+			["status", "s", { readOnlyHint: true, consequentialHint: false, untrustedContentHint: false }],
+			["factory_reset", "f", { readOnlyHint: false, consequentialHint: true, untrustedContentHint: false }],
+			["shell", "x", { readOnlyHint: false, consequentialHint: true, untrustedContentHint: true }],
 		],
 	);
 	assert.ok(mc.tools.every(({ options }) => options.signal === signal));
@@ -82,9 +84,55 @@ test("registerWebMcp registers every tool with an abort signal and skips browser
 	assert.deepEqual(registry.calls, [["factory_reset", { confirm: "erase" }]]);
 
 	const old = fakeModelContext();
-	assert.equal(await registerWebMcp({}, { modelContext: old }, registry, signal), 2);
+	assert.equal(await registerWebMcp({}, { modelContext: old }, registry, signal), 3);
 	assert.equal(await registerWebMcp({}, {}, registry, signal), 0);
 	assert.equal(await registerWebMcp(null, null, registry, signal), 0);
+});
+
+test("webMcpAvailable looks on document, then navigator", () => {
+	const mc = fakeModelContext();
+	assert.equal(webMcpAvailable({ modelContext: mc }, {}), true);
+	assert.equal(webMcpAvailable({}, { modelContext: mc }), true);
+	assert.equal(webMcpAvailable({ modelContext: {} }, {}), false);
+	assert.equal(webMcpAvailable(null, null), false);
+});
+
+test("webMcpAvailable says no when reading modelContext throws", () => {
+	const throwing = Object.defineProperty({}, "modelContext", {
+		get() {
+			throw new Error("SecurityError");
+		},
+	});
+	assert.equal(webMcpAvailable(throwing, {}), false);
+	assert.equal(webMcpAvailable({}, throwing), false);
+});
+
+test("registerWebMcp reads modelContext once", async () => {
+	const mc = fakeModelContext();
+	let reads = 0;
+	const doc = Object.defineProperty({}, "modelContext", {
+		get() {
+			if (++reads > 1) throw new Error("read twice");
+			return mc;
+		},
+	});
+	assert.equal(await registerWebMcp(doc, {}, fakeRegistry(), new AbortController().signal), 3);
+	assert.equal(reads, 1);
+});
+
+test("registerWebMcp marks its calls as coming from WebMCP", async () => {
+	const seen = [];
+	const registry = {
+		...fakeRegistry(),
+		call: async (name, args, opts) => {
+			seen.push([name, opts]);
+			return {};
+		},
+	};
+	const mc = fakeModelContext();
+	await registerWebMcp({ modelContext: mc }, {}, registry, new AbortController().signal);
+	await mc.tools[0].tool.execute({}, {});
+	assert.deepEqual(seen, [["status", { via: "webmcp" }]]);
 });
 
 test("registerWebMcp returns a failed call's code and message as JSON instead of rejecting", async () => {
@@ -120,5 +168,5 @@ test("registerWebMcp stops when the signal is aborted and counts only registered
 			if (n++ === 0) throw new Error("SecurityError");
 		},
 	};
-	assert.equal(await registerWebMcp({ modelContext: flaky }, {}, registry, new AbortController().signal), 1);
+	assert.equal(await registerWebMcp({ modelContext: flaky }, {}, registry, new AbortController().signal), 2);
 });

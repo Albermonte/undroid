@@ -14,6 +14,8 @@ import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { newNonce, pageCsp } from "../cloudflare/csp.js";
+import { serveFdroid } from "./fdroid.mjs";
 import { attachWisp } from "./wisp-node.mjs";
 
 const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -165,6 +167,10 @@ function missing() {
 
 const server = createServer((req, res) => {
 	const url = new URL(req.url || "/", "http://127.0.0.1");
+	if (url.pathname.startsWith("/fdroid/") || url.pathname === "/fdroid-catalog.json") {
+		void serveFdroid(url.pathname, req.method, res);
+		return;
+	}
 	if (req.method !== "GET" && req.method !== "HEAD") {
 		res.writeHead(405, isolation);
 		res.end();
@@ -181,8 +187,21 @@ const server = createServer((req, res) => {
 		res.end("not found");
 		return;
 	}
-	send(req, res, file);
+	if (file === join(web, "index.html")) sendPage(req, res, file);
+	else send(req, res, file);
 });
+
+function sendPage(req, res, file) {
+	const nonce = newNonce();
+	const html = readFileSync(file, "utf8").replace(/<script\b/g, `<script nonce="${nonce}"`);
+	res.writeHead(200, {
+		...isolation,
+		"content-type": types[".html"],
+		"cache-control": "no-store",
+		"content-security-policy": pageCsp(nonce),
+	});
+	res.end(req.method === "HEAD" ? undefined : html);
+}
 
 attachWisp(server);
 

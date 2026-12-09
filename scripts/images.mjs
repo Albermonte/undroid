@@ -4,7 +4,7 @@
 //   node scripts/images.mjs fetch     download them into run/
 //   node scripts/images.mjs publish   upload run/'s files as a release, rewrite images.json
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { Readable, Transform } from "node:stream";
@@ -52,7 +52,7 @@ export async function fetchImages({ manifest, dir, log = console.log }) {
 		const url = `${manifest.release}/${name}.zst`;
 		const res = await fetch(url);
 		if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-		const part = `${dest}.part`;
+		const part = `${dest}.${randomUUID()}.part`;
 		const hash = createHash("sha256");
 		try {
 			await pipeline(Readable.fromWeb(/** @type {import("node:stream/web").ReadableStream} */ (res.body)), createZstdDecompress(), hashing(hash), createWriteStream(part));
@@ -66,6 +66,12 @@ export async function fetchImages({ manifest, dir, log = console.log }) {
 		}
 		log(`${name}: ${(pin.size / 1048576).toFixed(1)} MiB`);
 	}));
+}
+
+/** @param {string} tag @param {string[]} names @param {string[]} assetNames the asset names the release has */
+export function assertReleaseAssets(tag, names, assetNames) {
+	const missing = names.filter((name) => !assetNames.includes(`${name}.zst`));
+	if (missing.length) throw new Error(`release ${tag} lacks ${missing.map((name) => `${name}.zst`).join(", ")}; delete it with gh release delete ${tag} --cleanup-tag and publish again`);
 }
 
 const gh = (args) => execFileSync("gh", args, { cwd: root, encoding: "utf8" }).trim();
@@ -84,7 +90,9 @@ async function publish() {
 	const tag = `images-${createHash("sha256").update(JSON.stringify(files)).digest("hex").slice(0, 12)}`;
 	const repo = gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
 
-	if (spawnSync("gh", ["release", "view", tag, "--repo", repo], { cwd: root, stdio: "ignore" }).status === 0) {
+	const existing = spawnSync("gh", ["release", "view", tag, "--repo", repo, "--json", "assets", "--jq", ".assets[].name"], { cwd: root, encoding: "utf8" });
+	if (existing.status === 0) {
+		assertReleaseAssets(tag, names, existing.stdout.split("\n"));
 		console.log(`${repo} already has release ${tag}`);
 	} else {
 		const staging = join(root, ".build/images");

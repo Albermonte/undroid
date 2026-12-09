@@ -7,6 +7,7 @@
 - [wland](https://github.com/pithings/wland): Wayland frames in the page.
 - [redroid](https://github.com/remote-android/redroid-doc): the Android 16 system and vendor images, built from [AOSP](https://source.android.com/). `redroid-scanout` speaks the stream protocol of redroid's composer.
 - [microG](https://microg.org/) ([GmsCore](https://github.com/microg/GmsCore)): GmsCore and Companion, in place of Google Play services.
+- The system image includes F-Droid 2.0.3, licensed under GPL-3.0-or-later. [Corresponding source](https://f-droid.org/repo/org.fdroid.fdroid_2000053_src.tar.gz)
 - [Apktool](https://apktool.org/): takes services.jar apart and puts it back together for the patches.
 - [AOSP](https://source.android.com/) (`android-16.0.0_r2`): for the camera, the camera HAL interfaces, the binder NDK headers, libcamera_metadata, and the other headers the HAL and the gralloc shim build against, copied under `docker/camera/aosp/`, the camera feature files in `docker/camera/etc/`, and `docker/camera/etc/media_profiles_V1_0.xml`, changed from the goldfish emulator's media profiles.
 - [libjpeg-turbo](https://libjpeg-turbo.org/) 3.1.4.1: the camera's JPEG encoder, linked statically into the camera HAL and `camcheck`. This software is based in part on the work of the Independent JPEG Group.

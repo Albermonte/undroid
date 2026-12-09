@@ -16,7 +16,7 @@ const isGuest = (f) => /^docker\/[^/]+\.sh$/.test(f) && readFileSync(join(root, 
 const guest = files.filter(isGuest);
 const host = files.filter((f) => !isGuest(f));
 
-const local = spawnSync("shellcheck", ["--version"], { stdio: "ignore" }).status === 0;
+const local = spawnSync("shellcheck", ["-s", "busybox", "-"], { input: "" }).status === 0;
 const shellcheck = (args) => local
 	? spawnSync("shellcheck", args, { cwd: root, stdio: "inherit" })
 	: spawnSync("docker", ["run", "--rm", "-v", `${root}:/mnt:ro`, "-w", "/mnt", IMAGE, ...args], { stdio: "inherit" });

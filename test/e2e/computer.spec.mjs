@@ -17,7 +17,7 @@ test("computer: pair, link again after a reload, forget", async ({ page, baseURL
 	try {
 		await page.goto("/?idle=1");
 		const status = page.locator("#computer-status");
-		await expect(status).toContainText("pnpm bridge");
+		await expect(status).toContainText("npx @undroid-run/bridge");
 		await page.locator("#computer-code").fill(bridge.code());
 		await page.locator("#computer-link").click();
 		await expect(status).toContainText(`127.0.0.1:${bridge.adbPort}`);
@@ -65,7 +65,7 @@ test("computer: with no stored token the page opens no socket to the helper", as
 	const sockets = [];
 	page.on("websocket", (ws) => sockets.push(ws.url()));
 	await page.goto("/?idle=1");
-	await expect(page.locator("#computer-status")).toContainText("pnpm bridge");
+	await expect(page.locator("#computer-status")).toContainText("npx @undroid-run/bridge");
 	await page.waitForTimeout(2000);
 	expect(sockets.filter((u) => /\/(pair|link|adb)\b|:47555\b/.test(u))).toEqual([]);
 });

@@ -67,12 +67,16 @@ function fakeStore() {
 	};
 	const held = async (op) => {
 		const h = holds[op].shift();
-		if (h) await h;
+		if (!h) return;
+		h.reached();
+		await h.promise;
 	};
 	return {
 		files,
 		hold(op, promise) {
-			holds[op].push(promise);
+			const reached = deferred();
+			holds[op].push({ promise, reached: reached.resolve });
+			return reached.promise;
 		},
 		list: () =>
 			inOrder(async () =>
@@ -458,15 +462,15 @@ test("an upload restore whose prepare outlives its limit keeps the upload", asyn
 	uploads.set("u1", new File([await checkpointBlob()], "one.undroid-checkpoint"));
 	t.mock.timers.enable({ apis: ["setTimeout"] });
 	const put = deferred();
-	store.hold("put", put.promise);
-	const first = assert.rejects(registry.call("checkpoint_restore", { uploadId: "u1", confirm: "replace" }), is("GUEST_ERROR"));
-	for (let i = 0; i < 30; i++) await flush();
+	const putReached = store.hold("put", put.promise);
+	const first = assert.rejects(registry.call("checkpoint_restore", { uploadId: "u1", confirm: "replace" }), is("GUEST_ERROR", /storage did not answer/));
+	await putReached;
 	t.mock.timers.tick(60_000);
 	await first;
 	assert.equal(gate.closed, false);
 	assert.equal(local.map.size, 0);
 	put.resolve();
-	for (let i = 0; i < 10; i++) await flush();
+	assert.equal(await store.has("one"), true);
 	assert.ok(uploads.has("u1"));
 	const second = await registry.call("checkpoint_restore", { uploadId: "u1", confirm: "replace" });
 	assert.equal(second.reloading, true);
@@ -480,13 +484,11 @@ test("a restore by name of a checkpoint deleted while it waited for the gate is 
 	const shellHeld = deferred();
 	gate.admit(() => shellHeld.promise);
 	const firstGet = deferred();
-	store.hold("get", firstGet.promise);
+	const getReached = store.hold("get", firstGet.promise);
 	const restore = registry.call("checkpoint_restore", { name: "one", confirm: "replace" });
-	await flush();
+	await getReached;
 	const deleted = registry.call("checkpoint_delete", { name: "one" });
-	await flush();
 	firstGet.resolve();
-	for (let i = 0; i < 10; i++) await flush();
 	await deleted;
 	assert.equal(store.files.has("one"), false);
 	shellHeld.resolve();

@@ -20,12 +20,31 @@ sw.addEventListener("activate", (e) => {
 	})());
 });
 
+const RETRY_PAUSES_MS = [500, 1000, 2000];
+const isTransient = (status) => status >= 500 || status === 408 || status === 429;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function fetchBody(url, init) {
+	for (let tries = 0; ; tries++) {
+		const last = tries === RETRY_PAUSES_MS.length;
+		let status;
+		try {
+			const r = await fetch(url, init);
+			if (r.ok) return new Uint8Array(await r.arrayBuffer());
+			status = r.status;
+		} catch (err) {
+			if (last) throw err;
+		}
+		if (status !== undefined && (last || !isTransient(status))) throw new Error(`${url}: HTTP ${status}`);
+		await pause(RETRY_PAUSES_MS[tries]);
+	}
+}
+
 async function manifest(base) {
 	let m = manifests.get(base);
 	if (!m) {
-		m = fetch(`${base}.json`, { cache: "no-cache" }).then(async (r) => {
-			if (!r.ok) throw new Error(`${base}.json: HTTP ${r.status}`);
-			const j = await r.json();
+		m = fetchBody(`${base}.json`, { cache: "no-cache" }).then(async (bytes) => {
+			const j = await new Response(bytes).json();
 			j.zero = new Set(j.zero || []);
 			j.plain = new Set(j.plain || []);
 			prune(base, j.version).catch(() => {});
@@ -61,20 +80,19 @@ async function gunzip(bytes) {
 	return new Uint8Array(out);
 }
 
-function download(url, encoded) {
+function download(url, encoded, length, waitUntil) {
 	let p = inflight.get(url);
 	if (!p) {
 		p = (async () => {
-			const r = await fetch(url);
-			if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-			let bytes = new Uint8Array(await r.arrayBuffer());
+			let bytes = await fetchBody(url);
 			if (encoded) bytes = await gunzip(bytes);
-			const cache = await caches.open(CACHE);
-			await cache.put(url, new Response(bytes)).catch(() => {}); // full storage: still served
+			if (bytes.length !== length) throw new Error(`${url}: ${bytes.length} bytes, not ${length}`);
 			return bytes;
 		})();
+		const stored = p.then(async (bytes) => (await caches.open(CACHE)).put(url, new Response(bytes))).catch(() => {}); // full storage: still served
+		waitUntil(stored);
 		inflight.set(url, p);
-		p.finally(() => inflight.delete(url)).catch(() => {});
+		stored.finally(() => inflight.delete(url));
 	}
 	return p;
 }
@@ -84,8 +102,9 @@ async function cached(url) {
 	return r ? new Uint8Array(await r.arrayBuffer()) : null;
 }
 
-async function piece(base, m, i) {
-	if (m.zero.has(i)) return new Uint8Array(Math.min(m.piece, m.size - i * m.piece));
+async function piece(base, m, i, waitUntil) {
+	const length = (i) => Math.min(m.piece, m.size - i * m.piece);
+	if (m.zero.has(i)) return new Uint8Array(length(i));
 	const url = pieceUrl(base, m, i);
 	const have = inflight.has(url) ? null : await cached(url);
 	if (have) return have;
@@ -95,12 +114,12 @@ async function piece(base, m, i) {
 		if (m.zero.has(k)) continue;
 		const u = pieceUrl(base, m, k);
 		if (inflight.has(u)) continue;
-		cached(u).then((c) => { if (!c) download(u, encoded(k)).catch(() => {}); });
+		waitUntil(cached(u).then((c) => c || download(u, encoded(k), length(k), waitUntil)).catch(() => {}));
 	}
-	return download(url, encoded(i));
+	return download(url, encoded(i), length(i), waitUntil);
 }
 
-async function serve(req, base) {
+async function serve(req, base, waitUntil) {
 	const m = await manifest(base);
 	const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get("range") || "");
 	let start = 0, end = m.size - 1;
@@ -118,7 +137,7 @@ async function serve(req, base) {
 	}
 	const out = new Uint8Array(end - start + 1);
 	const p0 = Math.floor(start / m.piece), p1 = Math.floor(end / m.piece);
-	const parts = await Promise.all(Array.from({ length: p1 - p0 + 1 }, (_, k) => piece(base, m, p0 + k)));
+	const parts = await Promise.all(Array.from({ length: p1 - p0 + 1 }, (_, k) => piece(base, m, p0 + k, waitUntil)));
 	for (let k = 0; k < parts.length; k++) {
 		const pStart = (p0 + k) * m.piece;
 		const from = Math.max(start, pStart), to = Math.min(end, pStart + parts[k].length - 1);
@@ -142,5 +161,5 @@ sw.addEventListener("fetch", (e) => {
 	if (url.origin !== location.origin || e.request.method !== "GET") return;
 	const m = /^(.*\/img\/[a-z0-9_-]+)\.img$/.exec(url.pathname);
 	if (!m) return;
-	e.respondWith(serve(e.request, m[1]).catch((err) => new Response(String(err?.message || err), { status: 502 })));
+	e.respondWith(serve(e.request, m[1], (p) => e.waitUntil(p)).catch((err) => new Response(String(err?.message || err), { status: 502 })));
 });

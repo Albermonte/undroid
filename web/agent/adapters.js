@@ -32,9 +32,22 @@ export function exposeWindow(target, registry, version) {
 
 const failure = (e) => ({ error: { code: e?.code ?? "GUEST_ERROR", message: e?.message ?? String(e) } });
 
+function webMcpContext(doc, nav) {
+	try {
+		const modelContext = doc?.modelContext ?? nav?.modelContext;
+		return typeof modelContext?.registerTool === "function" ? modelContext : null;
+	} catch {
+		return null;
+	}
+}
+
+export function webMcpAvailable(doc, nav) {
+	return webMcpContext(doc, nav) !== null;
+}
+
 export async function registerWebMcp(doc, nav, registry, signal) {
-	const modelContext = doc?.modelContext ?? nav?.modelContext;
-	if (typeof modelContext?.registerTool !== "function") return 0;
+	const modelContext = webMcpContext(doc, nav);
+	if (!modelContext) return 0;
 	let registered = 0;
 	for (const tool of registry.list()) {
 		if (signal.aborted) break;
@@ -44,8 +57,12 @@ export async function registerWebMcp(doc, nav, registry, signal) {
 					name: tool.name,
 					description: tool.description,
 					inputSchema: tool.inputSchema,
-					annotations: { readOnlyHint: !!tool.readOnly, consequentialHint: !!tool.destructive },
-					execute: async (args) => JSON.stringify(await registry.call(tool.name, args).catch(failure)),
+					annotations: {
+						readOnlyHint: !!tool.readOnly,
+						consequentialHint: !!(tool.destructive || tool.consequential),
+						untrustedContentHint: !!tool.untrustedContent,
+					},
+					execute: async (args) => JSON.stringify(await registry.call(tool.name, args, { via: "webmcp" }).catch(failure)),
 				},
 				{ signal },
 			);

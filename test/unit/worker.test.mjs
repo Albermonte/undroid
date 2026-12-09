@@ -32,11 +32,18 @@ class FakeRewriter {
 		const stream = new ReadableStream({
 			async start(c) {
 				let html = await res.text();
+				const appended = [];
 				for (const [selector, handler] of handlers) {
-					const added = [];
-					handler.element({ append: (s) => added.push(s) });
-					html = html.replace(`</${selector}>`, `${added.join("")}</${selector}>`);
+					html = html.replace(new RegExp(`<${selector}\\b[^>]*>`, "g"), (tag) => {
+						const attrs = [];
+						handler.element({
+							append: (s) => appended.push([selector, s]),
+							setAttribute: (name, value) => attrs.push(` ${name}="${value}"`),
+						});
+						return tag.replace(/>$/, `${attrs.join("")}>`);
+					});
 				}
+				for (const [selector, s] of appended) html = html.replace(`</${selector}>`, `${s}</${selector}>`);
 				c.enqueue(new TextEncoder().encode(html));
 				c.close();
 			},
@@ -85,6 +92,9 @@ async function load() {
 	await mod.link((specifier) => {
 		if (specifier === "./wisp.js") return new vm.SourceTextModule(wispSource, { context });
 		if (specifier === "./ip.js") return new vm.SourceTextModule(ipSource, { context });
+		if (specifier === "./cloudflare-address.js") return new vm.SourceTextModule(readFileSync(new URL("../../cloudflare/cloudflare-address.js", import.meta.url), "utf8"), { context });
+		if (specifier === "./fdroid.js") return new vm.SourceTextModule(readFileSync(new URL("../../cloudflare/fdroid.js", import.meta.url), "utf8"), { context });
+		if (specifier === "./csp.js") return new vm.SourceTextModule(readFileSync(new URL("../../cloudflare/csp.js", import.meta.url), "utf8"), { context });
 		if (specifier !== "cloudflare:sockets") throw new Error(`unexpected import ${specifier}`);
 		return new vm.SyntheticModule(["connect"], function () { this.setExport("connect", connect); }, { context });
 	});
@@ -249,6 +259,30 @@ test("page: mints a relay token that the relay accepts", async () => {
 	const tok = /^wisp=([^;]+)/.exec(cookie)[1];
 	assert.ok((await res.text()).includes(`<meta name="undroid-wisp" content="${tok}">`));
 	assert.equal((await worker.fetch(wisp({ tok }), env())).status, 101);
+});
+
+test("page: sends a CSP whose nonce is on every script, the beacon's too", async () => {
+	const { worker } = await load();
+	const html = '<html><head><script>document.documentElement.className = "x"</script></head><body><script type="module" src="./a.js"></script></body></html>';
+	const res = await worker.fetch(new Request(`${SITE}/`, { headers: { "CF-Connecting-IP": IP } }), env({
+		CF_BEACON_TOKEN: "beacon-token",
+		ASSETS: { fetch: async () => new Response(html, { headers: { "content-type": "text/html" } }) },
+	}));
+	const nonce = /script-src 'nonce-([^']+)'/.exec(res.headers.get("content-security-policy") ?? "")?.[1];
+	assert.ok(nonce, "CSP with a script nonce");
+	const scripts = (await res.text()).match(/<script\b[^>]*>/g) ?? [];
+	assert.equal(scripts.length, 3);
+	for (const tag of scripts) assert.ok(tag.includes(` nonce="${nonce}"`), tag);
+});
+
+test("page: each response gets its own nonce, and other files get no CSP", async () => {
+	const { worker } = await load();
+	const page = () => worker.fetch(new Request(`${SITE}/`, { headers: { "CF-Connecting-IP": IP } }), env());
+	assert.notEqual((await page()).headers.get("content-security-policy"), (await page()).headers.get("content-security-policy"));
+	const js = await worker.fetch(new Request(`${SITE}/android.js`), env({
+		ASSETS: { fetch: async () => new Response("1", { headers: { "content-type": "text/javascript" } }) },
+	}));
+	assert.equal(js.headers.get("content-security-policy"), null);
 });
 
 test("page: moves other hosts to CANONICAL_ORIGIN, but not localhost", async () => {

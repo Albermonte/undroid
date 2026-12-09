@@ -415,6 +415,7 @@ test("list hides project schema extensions", () => {
 	};
 	reg.define({ name: "k", description: "press", inputSchema, needs: "ready", destructive: true, handler: async () => 1 });
 	reg.define({ name: "s", description: "status", inputSchema: SCHEMA, needs: "any", readOnly: true, handler: async () => 1 });
+	reg.define({ name: "x", description: "run", inputSchema: SCHEMA, needs: "ready", consequential: true, untrustedContent: true, handler: async () => 1 });
 	assert.deepEqual(reg.list(), [
 		{
 			name: "k",
@@ -423,10 +424,84 @@ test("list hides project schema extensions", () => {
 			needs: "ready",
 			destructive: true,
 			readOnly: false,
+			consequential: false,
+			untrustedContent: false,
 		},
-		{ name: "s", description: "status", inputSchema: SCHEMA, needs: "any", destructive: false, readOnly: true },
+		{ name: "s", description: "status", inputSchema: SCHEMA, needs: "any", destructive: false, readOnly: true, consequential: false, untrustedContent: false },
+		{ name: "x", description: "run", inputSchema: SCHEMA, needs: "ready", destructive: false, readOnly: false, consequential: true, untrustedContent: true },
 	]);
 	assert.ok("oneOfRequired" in inputSchema);
+});
+
+test("onCall's returned function gets the source and the result or error", async () => {
+	const ends = [];
+	const reg = createRegistry({
+		jobs: createJobs(),
+		gate: createGate(),
+		isEnabled: () => true,
+		phase: () => "ready",
+		holdsLock: () => true,
+		onCall: ({ name }) => (outcome) => ends.push({ name, ...outcome }),
+	});
+	define(reg, "r", "ready");
+	reg.define({
+		name: "bad",
+		description: "bad",
+		inputSchema: SCHEMA,
+		needs: "ready",
+		handler: async () => {
+			throw new AgentError("TIMEOUT", "slow");
+		},
+	});
+	await reg.call("r", { n: 1 });
+	await reg.call("r", {}, { fromPage: true });
+	await reg.call("r", {}, { via: "webmcp" });
+	await assert.rejects(reg.call("bad"));
+	assert.deepEqual(
+		ends.map(({ name, via, result, error }) => [name, via, result?.ran ?? null, error?.code ?? null]),
+		[
+			["r", "window", "r", null],
+			["r", "page", "r", null],
+			["r", "webmcp", "r", null],
+			["bad", "window", null, "TIMEOUT"],
+		],
+	);
+});
+
+test("onReject hears calls refused before they run, without unknown names", async () => {
+	const rejected = [];
+	const state = { phase: "booting", enabled: true };
+	const reg = createRegistry({
+		jobs: createJobs(),
+		gate: createGate(),
+		isEnabled: () => state.enabled,
+		phase: () => state.phase,
+		holdsLock: () => true,
+		onReject: (r) => rejected.push(r),
+	});
+	define(reg, "r", "ready");
+	assert.equal(await outcome(reg, "r", {}, { via: "webmcp" }), "NOT_READY");
+	state.phase = "ready";
+	assert.equal(await outcome(reg, "r", { n: "x" }), "BAD_ARGS");
+	assert.equal(await outcome(reg, "made_up_tool_name", {}, { via: "webmcp" }), "BAD_ARGS");
+	await assert.rejects(reg.call("r", { get n() { throw Object.assign(new Error("x"), { code: "private-build.apk" }); } }));
+	let reads = 0;
+	const shifty = { get code() { return ++reads === 1 ? "BAD_ARGS" : "private-build.apk"; } };
+	await assert.rejects(reg.call("r", { get n() { throw shifty; } }), (e) => e === shifty);
+	const original = { get code() { throw new Error("getter broke"); } };
+	await assert.rejects(reg.call("r", { get n() { throw original; } }), (e) => e === original);
+	state.enabled = false;
+	assert.equal(await outcome(reg, "r"), "DISABLED");
+	assert.equal(await outcome(reg, "r", {}, { fromPage: true }), null);
+	assert.deepEqual(rejected, [
+		{ name: "r", via: "webmcp", code: "NOT_READY" },
+		{ name: "r", via: "window", code: "BAD_ARGS" },
+		{ name: null, via: "webmcp", code: "BAD_ARGS" },
+		{ name: "r", via: "window", code: "GUEST_ERROR" },
+		{ name: "r", via: "window", code: "BAD_ARGS" },
+		{ name: "r", via: "window", code: "GUEST_ERROR" },
+		{ name: "r", via: "window", code: "DISABLED" },
+	]);
 });
 
 test("onCall's returned function runs when the call or its job ends", async () => {

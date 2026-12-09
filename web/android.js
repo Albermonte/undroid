@@ -8,18 +8,24 @@
 // canvas.
 //
 // Query: cpus= (2 or 4, default 4), mem= (MiB, 1024 or 2048, default 2048),
-// wait= (seconds android-init.sh waits, 1800), idle=1 (draw the page, do not
-// boot), net=0 (no relay; default on), screen= (a preset id from
-// SCREEN_PRESETS in screen.js, default 360x640, or any portrait WxH@DPI in
-// pixels), px=exact (a preset's real pixels and density; default scaled,
-// 540 px wide),
-// wayland=0, data=idb and nettest= (tests), and autotap= and installapk=
+// idle=1 (draw the page, do not boot), net=0 (no relay; default on), screen=
+// (a preset id from SCREEN_PRESETS in screen.js, default 360x640, or any
+// portrait WxH@DPI in pixels), px=exact (a preset's real pixels and density;
+// default scaled, 540 px wide),
+// sound=0 (no sound card), wayland=0, data=idb and nettest= (tests), and autotap= and installapk=
 // (tests, on a local dev server started with UNDROID_TEST_HOOKS=1).
-import { createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse, resetDataDisk, gzipBlob, importDataDisk } from "./sdk/web.mjs";
+import { mountFdroid } from "./fdroid.js";
+import { watchRelayNotice } from "./relay-notice.js";
+import { checkSupport, createAudioOut, createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse, resetDataDisk, gzipBlob, importDataDisk } from "./sdk/web.mjs";
 import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
+import { createTouchScreen } from "./touch.js";
+import { createKeyboard, KEY_CAPSLOCK } from "./keyboard.js";
+import { fetchGuestFiles } from "./guest-files.js";
+import { syncWhenHidden } from "./disk-sync.js";
+import { isolationFailure, keepStorage, supportFailure, webgl2Renderer } from "./support.js";
 import { createReadiness } from "./agent/readiness.js";
 import { AgentError, createGate, createJobs, createQueue, createRegistry } from "./agent/core.js";
-import { ENABLED_KEY, agentToolsEnabled, callSummary, exposeWindow, registerWebMcp } from "./agent/adapters.js";
+import { ENABLED_KEY, agentToolsEnabled, callSummary, exposeWindow, registerWebMcp, webMcpAvailable } from "./agent/adapters.js";
 import { defineTools, VERSION } from "./agent/tools.js";
 import { capture } from "./agent/screenshot.js";
 import { peekPending, clearPending, runReset, isUntrusted, markUntrusted, clearUntrusted, checkWebView } from "./agent/lifecycle.js";
@@ -35,6 +41,7 @@ import { convertFrame } from "./camera/convert.js";
 import { createTrackGrabber, createWebcamSource } from "./camera/webcam.js";
 import { createComputerLink } from "./computer/link.js";
 import { localNetworkPermission, mountComputerUi } from "./computer/ui.js";
+import { beforeCutoff, cachedPieces, callOutcome, createPhaseClock, createRelayWatch, createToolTally, createTracker, healthProps, imageCacheProps, probeGpuClass, sendWithin } from "./session-facts.js";
 
 const q = new URLSearchParams(location.search);
 const screenSize = screenChoice(q);
@@ -48,7 +55,25 @@ async function testHookParam(name) {
 const t0 = performance.now();
 const secs = () => ((performance.now() - t0) / 1000).toFixed(1);
 const readiness = createReadiness();
+const analytics = createTracker({ client: () => window.posthog, context: () => ({ emulator_phase: readiness.phase }) });
+const bootClock = createPhaseClock(() => performance.now());
+const trackPhase = () => {
+	bootClock.mark(readiness.phase);
+	analytics.register({ emulator_phase: readiness.phase });
+};
+readiness.onChange(trackPhase);
+trackPhase();
 if (q.get("idle") === "1") readiness.set("idle");
+const relayWatch = createRelayWatch();
+const toolTally = createToolTally();
+const BEACON = { transport: "sendBeacon", send_instantly: true };
+const TOOL_REPORT_MS = 5 * 60_000;
+const reportTools = (options = undefined) => {
+	for (const row of toolTally.flush()) analytics.capture("agent_tool_calls", row, options);
+};
+setInterval(reportTools, TOOL_REPORT_MS);
+addEventListener("pagehide", () => reportTools(BEACON));
+const roundTenths = (n) => Math.round(n * 10) / 10;
 
 function log(s) {
 	const line = `[android ${secs()}s] ${s}`;
@@ -63,31 +88,28 @@ function log(s) {
 const ui = (() => {
 	const $ = (id) => document.getElementById(id);
 	const boot = $("boot");
-	let pct = 0, settle = null, timer = 0, slowShown = false, detailed = false, since = t0, hideTimer = 0;
+	const stage = $("boot-stage"), note = $("boot-note");
+	let pct = 0, settle = null, timer = 0, since = t0, hideTimer = 0;
+	const setStageLabel = (text) => {
+		if (stage.textContent !== text) stage.textContent = text;
+	};
 	const tick = () => {
 		const s = (performance.now() - since) / 1000;
 		if (settle) pct = Math.max(pct, settle.from + (settle.to - settle.from) * (1 - Math.exp(-(s - settle.at) / 14)));
-		$("boot-bar").style.width = `${pct.toFixed(1)}%`;
+		$("boot-bar").style.transform = `translateX(${(pct - 100).toFixed(1)}%)`;
 		$("boot-time").textContent = `${Math.floor(s)}s`;
-		if (s > 120 && !slowShown && !detailed && !boot.hidden) {
-			slowShown = true;
-			$("boot-stage").textContent = "Taking longer than usual. A slower computer can need a few minutes.";
-		}
+		if (s > 120 && note.hidden && !boot.hidden) note.hidden = false;
 	};
 	timer = setInterval(tick, 250);
 	return {
 		/** A boot stage; `to`: creep toward this percentage while it lasts. */
 		stage(text, at, to = at) {
-			$("boot-stage").textContent = text;
+			setStageLabel(text);
 			pct = Math.max(pct, at);
 			settle = to > at ? { from: at, to, at: (performance.now() - since) / 1000 } : null;
 			tick();
 		},
-		/** Boot progress from the guest. Replaces the generic "still working" line. */
-		detail(text) {
-			detailed = true;
-			$("boot-stage").textContent = text;
-		},
+		detail: setStageLabel,
 		ready() {
 			if (boot.hidden) return;
 			pct = 100;
@@ -103,17 +125,18 @@ const ui = (() => {
 			clearInterval(timer);
 			pct = 0;
 			settle = null;
-			slowShown = false;
-			detailed = false;
+			note.hidden = true;
 			since = performance.now();
 			document.documentElement.classList.remove("settled");
 			boot.classList.remove("fading");
 			boot.hidden = false;
-			$("boot-stage").textContent = text;
+			setStageLabel(text);
 			timer = setInterval(tick, 250);
 			tick();
 		},
 		error(title, text) {
+			analytics.capture("emulator_error_shown", { title });
+			analytics.log("error", "emulator error shown", { title });
 			readiness.set("error", `${title}: ${text}`);
 			clearInterval(timer);
 			document.documentElement.classList.add("settled");
@@ -139,8 +162,8 @@ addEventListener("error", (e) => log(`error: ${e.message}`));
 addEventListener("unhandledrejection", (e) => log(`error: ${e.reason?.stack || e.reason}`));
 
 const SCRIPTS = ["android-chroot.sh", "android-init.sh", "android-boot.sh", "android-hwc.sh", "android-gfx.sh", "android-vintf.sh", "android-crash.sh",
-	"android-net.sh", "android-timeline.sh", "android-install.sh", "android-verify-watch.sh", "android-webview.sh", "android-kernel-config.gz",
-	"install-webview.apk.gz"];
+	"android-net.sh", "android-timeline.sh", "android-install.sh", "android-verify-watch.sh", "android-webview.sh", "android-fdroid-home.sh", "android-kernel-config.gz",
+	"install-webview.apk.gz", "audio.primary.undroid.so.gz"];
 // kwinput.touch=1: the tablet is a touchscreen (BTN_TOUCH, INPUT_PROP_DIRECT)
 const CMDLINE = "console=hvc0 rdinit=/init kw.user=root printk.devkmsg=on log_buf_len=16M " +
 	"selinux_permissive kwinput.touch=1";
@@ -150,56 +173,69 @@ const CMDLINE = "console=hvc0 rdinit=/init kw.user=root printk.devkmsg=on log_bu
 const KEY_BACK = 158;
 
 /** Pointer on the canvas -> the touchscreen; keys -> the keyboard. */
-function wireInput(vm, canvas) {
+function wireInput(vm, canvas, keyboard) {
 	const ev = () => vm.evdev;
 	const at = (e) => {
 		const r = canvas.getBoundingClientRect();
 		return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
 	};
-	let down = false;
+	const pointer = (e) => {
+		const [x, y] = at(e);
+		return { id: e.pointerId, button: e.button, buttons: e.buttons, x, y };
+	};
+	const touch = createTouchScreen({
+		moveTo: (x, y) => ev()?.moveTo(x, y),
+		finger: (down) => ev()?.tabletButton(BTN_LEFT, down),
+		back: () => {
+			ev()?.key(KEY_BACK, true);
+			ev()?.key(KEY_BACK, false);
+		},
+	});
+	const onOverlay = (e) => e.target instanceof Element && e.target.closest("button, #relay-notice") !== null;
 	canvas.addEventListener("pointerdown", (e) => {
+		if (onOverlay(e)) return;
 		if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-		canvas.setPointerCapture(e.pointerId);
-		down = true;
-		ev()?.moveTo(...at(e));
-		ev()?.tabletButton(BTN_LEFT, true);
+		if (touch.down(pointer(e))) canvas.setPointerCapture(e.pointerId);
 		e.preventDefault();
 	});
-	canvas.addEventListener("pointermove", (e) => {
-		if (down) ev()?.moveTo(...at(e));
+	canvas.addEventListener("pointermove", (e) => touch.move(pointer(e)));
+	canvas.addEventListener("pointerup", (e) => touch.up(pointer(e)));
+	canvas.addEventListener("pointercancel", (e) => touch.lift(e.pointerId));
+	canvas.addEventListener("lostpointercapture", (e) => touch.lift(e.pointerId));
+	canvas.addEventListener("contextmenu", (e) => {
+		if (!onOverlay(e)) e.preventDefault();
 	});
-	const up = (e) => {
-		if (!down) return;
-		down = false;
-		ev()?.moveTo(...at(e));
-		ev()?.tabletButton(BTN_LEFT, false);
-	};
-	canvas.addEventListener("pointerup", up);
-	canvas.addEventListener("pointercancel", up);
 	canvas.addEventListener("wheel", (e) => {
 		ev()?.tabletWheel(e.deltaY < 0 ? 1 : -1);
 		e.preventDefault();
 	}, { passive: false });
+	document.addEventListener("visibilitychange", () => {
+		if (document.hidden) touch.lift();
+	});
 	const keys = { Escape: KEY_BACK };
 	const devtoolsKeys = ["KeyI", "KeyJ", "KeyC", "KeyK"];
 	const browserShortcut = (e) => e.metaKey || e.code === "F12" || (e.ctrlKey && e.shiftKey && devtoolsKeys.includes(e.code));
 	const held = new Set();
 	const typesInPage = (e) =>
 		document.querySelector("dialog[open]") !== null ||
-		(e.target instanceof Element && e.target.closest("input, select, textarea, [contenteditable]:not([contenteditable=false])") !== null);
+		(e.target instanceof Element && e.target.closest("input, select, textarea, button, a[href], [contenteditable]:not([contenteditable=false])") !== null);
 	for (const [type, isDown] of /** @type {const} */ ([["keydown", true], ["keyup", false]])) {
 		addEventListener(type, (e) => {
 			if (isDown && typesInPage(e)) return;
 			const code = keys[e.code] ?? domCodeToLinux(e.code);
 			if (code === undefined) return;
-			if (isDown ? browserShortcut(e) : !held.has(code)) return;
-			if (isDown) held.add(code);
-			else held.delete(code);
-			ev()?.key(code, isDown);
+			if (code !== KEY_CAPSLOCK) {
+				if (isDown ? browserShortcut(e) : !held.has(code)) return;
+				if (isDown) held.add(code);
+				else held.delete(code);
+			}
+			const input = ev();
+			if (input) keyboard.send(input, code, isDown, e.getModifierState("CapsLock"));
 			e.preventDefault();
 		});
 	}
 	addEventListener("blur", () => {
+		touch.lift();
 		for (const code of held) ev()?.key(code, false);
 		held.clear();
 	});
@@ -582,6 +618,7 @@ async function dataDisk(hosted, backend) {
 		const from = where.version === DATA.version ? "" : `, made from ${where.version}`;
 		log(`/data: the saved disk (${backend}${from}${info.bytes ? `, ${(info.bytes / 1048576).toFixed(0)} MiB` : ""})`);
 	} else {
+		ui.stage("Downloading phone storage image…", 5);
 		template = await fetchTemplate(hosted);
 		log(`/data: a new disk in ${backend}, from the pre-booted template (${(template.length / 1048576).toFixed(1)} MiB)`);
 	}
@@ -688,6 +725,7 @@ function wireChoiceChip(id, param, current, fallback) {
 		btn.setAttribute("aria-pressed", String(on));
 		btn.addEventListener("click", () => {
 			if (on) return;
+			analytics.capture("emulator_setting_changed", { setting: param, value: String(v) });
 			const u = new URL(location.href);
 			if (String(v) === String(fallback)) u.searchParams.delete(param);
 			else u.searchParams.set(param, v);
@@ -697,6 +735,7 @@ function wireChoiceChip(id, param, current, fallback) {
 }
 const screenCanvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById("screen"));
 if (screenCanvas) [screenCanvas.width, screenCanvas.height] = [screenSize.width, screenSize.height];
+document.getElementById("error-reload")?.addEventListener("click", () => location.reload());
 wireChoiceChip("chip-cpu", "cpus", guestCpus(), CPU_DEFAULT);
 wireChoiceChip("chip-mem", "mem", guestMem(), MEM_DEFAULT);
 wireChoiceChip("chip-net", "net", guestNet(), NET_DEFAULT);
@@ -717,7 +756,19 @@ const gate = createGate({ onWait: (n) => toast(`Waiting for ${n} running task${n
 let markExec;
 const execReady = new Promise((r) => { markExec = r; });
 const execLater = (cmd, opts) => execReady.then((run) => run(cmd, opts));
-const installer = createInstaller({ exec: execLater, readiness, gate, say: (msg, sticky) => toast(msg, sticky, "apk") });
+const installer = createInstaller({
+	exec: execLater,
+	readiness,
+	gate,
+	say: (msg, sticky) => toast(msg, sticky, "apk"),
+	report: ({ ok, reason, extension, sizeMb, webview, seconds }) => {
+		const props = { success: ok, failure_reason: reason, extension, size_mb: sizeMb, is_webview: webview, seconds };
+		analytics.capture("apk_install_finished", props);
+		analytics.log(ok ? "info" : "warn", "apk install finished", props);
+	},
+});
+mountFdroid((file) => installer.installQueued(file));
+
 const uploads = new Map();
 let uploadCount = 0;
 function stageUpload(file) {
@@ -774,8 +825,9 @@ async function restoreCheckpoint({ name, untrusted }, backend) {
 	const o = { name: DATA.name, version: DATA.version, size: DATA.size, waitMs: IMPORT_WAIT_MS };
 	const blocks = backend === "opfs" ? await importInWorker(bytes, o) : (await importDataDisk(bytes, { ...o, backend })).blocks;
 	if (trusted) clearUntrusted(local, backend);
-	return blocks;
+	return { blocks, sizeMb: roundTenths(stored.file.size / 1048576) };
 }
+const DEVICE_ACTIONS = new Set(["checkpoint_save", "checkpoint_restore", "checkpoint_download", "checkpoint_delete", "restart_android", "reboot", "factory_reset"]);
 let agentRunning = 0, agentLastName = "";
 const showAgentLast = () => {
 	const el = document.getElementById("agent-last");
@@ -788,16 +840,30 @@ const registry = createRegistry({
 	phase: () => readiness.phase,
 	holdsLock: () => lockHeld,
 	onCall: ({ name, args }) => {
+		if (DEVICE_ACTIONS.has(name)) analytics.capture("device_action_performed", { action: name });
 		log(`agent: ${callSummary(name, args)}`);
 		agentRunning++;
 		agentLastName = name;
 		showAgentLast();
-		return () => {
+		const started = performance.now();
+		return ({ via, result, error }) => {
 			agentRunning--;
 			showAgentLast();
 			if (name.startsWith("checkpoint_")) void agentUi.refresh();
+			const ms = performance.now() - started;
+			toolTally.record({ tool: name, via, ...callOutcome({ result, error }), ms });
+			if (name === "checkpoint_save") {
+				analytics.capture("checkpoint_saved", {
+					success: !error,
+					error_code: error?.code ?? null,
+					to: args.to === "file" ? "file" : "browser",
+					size_mb: result ? roundTenths(result.bytes / 1048576) : null,
+					seconds: roundTenths(ms / 1000),
+				});
+			}
 		};
 	},
+	onReject: ({ name, via, code }) => toolTally.record({ tool: name, via, outcome: "rejected", code }),
 });
 const cameraImage = createImageSource({ canvas: new OffscreenCanvas(1, 1) });
 const cameraScene = createSceneSource({ canvas: new OffscreenCanvas(1, 1), now: () => performance.now() });
@@ -896,6 +962,7 @@ if (computerRoot) {
 	renderComputer = mountComputerUi({
 		link: computer,
 		root: computerRoot,
+		onPaired: () => analytics.capture("computer_helper_linked"),
 		reboot: () => {
 			const b = /** @type {HTMLButtonElement | null} */ (document.getElementById("dev-reboot"));
 			if (b && !b.disabled) b.click();
@@ -916,14 +983,27 @@ if (cameraRoot) {
 renderComputer?.(computer.state());
 const linkComputer = () => computer.atBoot({ timeoutMs: 1500 });
 let webMcp = null;
+let webMcpReported = false;
+function reportWebMcp(registered) {
+	if (webMcpReported) return;
+	webMcpReported = true;
+	analytics.capture("webmcp_status", { available: webMcpAvailable(document, navigator), agent_tools_on: agentOn, tools_registered: registered });
+}
 function syncWebMcp() {
 	webMcp?.abort();
 	webMcp = null;
-	if (!agentOn) return;
-	webMcp = new AbortController();
-	registerWebMcp(document, navigator, registry, webMcp.signal).then(
-		(n) => n && log(`agent: ${n} of ${registry.list().length} tools registered with WebMCP`),
-		(e) => log(`agent: WebMCP: ${e?.message || e}`),
+	if (!agentOn) return reportWebMcp(0);
+	const run = new AbortController();
+	webMcp = run;
+	registerWebMcp(document, navigator, registry, run.signal).then(
+		(n) => {
+			if (n) log(`agent: ${n} of ${registry.list().length} tools registered with WebMCP`);
+			if (!run.signal.aborted) reportWebMcp(n);
+		},
+		(e) => {
+			log(`agent: WebMCP: ${e?.message || e}`);
+			if (!run.signal.aborted) reportWebMcp(0);
+		},
 	);
 }
 function wireAgentChip() {
@@ -936,6 +1016,7 @@ function wireAgentChip() {
 	for (const b of buttons) {
 		b.addEventListener("click", () => {
 			agentOn = b.dataset.agent === "on" && !phoneMode;
+			analytics.capture("agent_tools_toggled", { enabled: agentOn });
 			try {
 				if (agentOn) local?.removeItem(ENABLED_KEY);
 				else local?.setItem(ENABLED_KEY, "off");
@@ -954,6 +1035,47 @@ function wireAgentChip() {
 }
 wireAgentChip();
 syncWebMcp();
+
+const SOUND_MUTED_KEY = "undroid:sound-muted";
+const audio = q.get("sound") === "0" ? null : createAudioOut({ muted: storedFlag(SOUND_MUTED_KEY), log });
+// Web Audio takes a while to start, which would cut the start of Android's
+// first sound: it starts at the visitor's first press instead
+if (audio) for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => audio.resume(), { capture: true, once: true });
+function storedFlag(key) {
+	try {
+		return local?.getItem(key) === "1";
+	} catch {
+		return false;
+	}
+}
+function wireSoundChip() {
+	const el = document.getElementById("chip-sound");
+	if (!el) return;
+	const buttons = /** @type {HTMLButtonElement[]} */ ([...el.querySelectorAll("button[data-sound]")]);
+	const show = () => {
+		const on = !!audio && !audio.muted;
+		for (const b of buttons) {
+			b.setAttribute("aria-pressed", String((b.dataset.sound === "on") === on));
+			b.disabled = !audio;
+		}
+	};
+	for (const b of buttons) {
+		b.addEventListener("click", () => {
+			if (!audio) return;
+			audio.muted = b.dataset.sound === "off";
+			analytics.capture("emulator_setting_changed", { setting: "sound", value: b.dataset.sound });
+			try {
+				if (audio.muted) local?.setItem(SOUND_MUTED_KEY, "1");
+				else local?.removeItem(SOUND_MUTED_KEY);
+			} catch {}
+			if (!audio.muted) audio.resume();
+			show();
+		});
+	}
+	show();
+}
+wireSoundChip();
+requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add("ui-live")));
 if (agentOn) console.info("Undroid agent tools are on. Call undroid.help() to list them.");
 if (screenSize.custom) {
 	document.getElementById("chip-px").hidden = true;
@@ -981,22 +1103,56 @@ async function beforeFirstReady(exec, backend) {
 		clearUntrusted(local, backend);
 		return true;
 	}
-	ui.error("Checkpoint restore failed", WEBVIEW_LEFT);
+	if (readiness.phase === "booting") ui.error("Checkpoint restore failed", WEBVIEW_LEFT);
 	return false;
+}
+
+// A first WebGL context can block its thread for a second while the GPU
+// process starts (SwiftShader), so the check runs in a throwaway worker.
+// Android draws on this thread, which can have WebGL 2 when a worker has not.
+/** @returns {Promise<string>} the renderer's name, "" without WebGL 2 */
+function findWebgl2() {
+	const scratchCanvas = () => (typeof OffscreenCanvas === "function" ? new OffscreenCanvas(1, 1) : null);
+	const onThisThread = () => webgl2Renderer(scratchCanvas());
+	const url = URL.createObjectURL(new Blob([`postMessage((${webgl2Renderer})((${scratchCanvas})()))`], { type: "text/javascript" }));
+	return new Promise((resolve) => {
+		const worker = new Worker(url);
+		const done = (/** @type {string} */ renderer) => {
+			worker.terminate();
+			URL.revokeObjectURL(url);
+			resolve(renderer);
+		};
+		worker.onmessage = (e) => done((typeof e.data === "string" && e.data) || onThisThread());
+		worker.onerror = () => done(onThisThread());
+	});
 }
 
 async function main() {
 	const cpus = guestCpus(), mem = guestMem();
+	ui.stage("Checking browser support…", 1);
 	// What this browser lacks for Android here, said plainly
-	if (!crossOriginIsolated || typeof SharedArrayBuffer === "undefined")
-		return ui.error("This browser can't run it", "Android needs shared memory between threads (cross-origin isolation), which this browser or page does not allow. Try a current Chrome, Edge, Firefox or Safari.");
-	if (!document.createElement("canvas").getContext("webgl2"))
+	if (!crossOriginIsolated || typeof SharedArrayBuffer === "undefined") {
+		const { title, text } = isolationFailure(navigator.userAgent);
+		return ui.error(title, text);
+	}
+	const support = await checkSupport();
+	if (!support.ok) {
+		log(`unsupported: ${support.problems.join("; ")}`);
+		const { title, text } = supportFailure(support);
+		return ui.error(title, text);
+	}
+	const renderer = await findWebgl2();
+	if (!renderer)
 		return ui.error("No WebGL 2", "Android's graphics run on WebGL 2, which this browser has turned off or does not have. Check that hardware acceleration is on.");
-	ui.stage("Preparing storage…", 3);
+	log(`webgl2: ${renderer}`);
+	const piecesAtStart = beforeCutoff(cachedPieces(() => globalThis.caches));
+	ui.stage("Locating Android images…", 2);
 	const useWayland = q.get("wayland") !== "0";
 	log(`isolated=${crossOriginIsolated} cpus=${cpus} mem=${mem}MiB net=${guestNet() === "1" ? "on" : "off"} screen=${screenSize.width}x${screenSize.height}@${screenSize.dpi} wayland=${useWayland}`);
 	const abs = (p) => new URL(p, location.href).href;
 	const img = await imageUrls();
+	bootClock.mark("images");
+	const bootImages = [img.system, img.vendor, img.distro].map((path) => abs(path.replace(/\.img$/, "/")));
 	if (!img.hosted) {
 		const missing = await missingLocalFiles();
 		if (missing.length) {
@@ -1006,6 +1162,7 @@ async function main() {
 			return;
 		}
 	}
+	ui.stage("Preparing phone storage…", 3);
 	if (!(await lockData())) {
 		readiness.set("locked");
 		log("already running in another tab");
@@ -1030,13 +1187,18 @@ async function main() {
 	}
 	if (pending?.kind === "restore") {
 		ui.stage("Restoring checkpoint…", 4);
+		const started = performance.now();
+		const reportRestore = (success, sizeMb = null) =>
+			analytics.capture("checkpoint_imported", { success, size_mb: sizeMb, seconds: roundTenths((performance.now() - started) / 1000), storage_backend: backend });
 		try {
-			const blocks = await restoreCheckpoint(pending, backend);
+			const { blocks, sizeMb } = await restoreCheckpoint(pending, backend);
 			clearPending(local, backend);
 			log(`/data: restored checkpoint "${pending.name}" (${blocks} blocks, ${backend})`);
+			reportRestore(true, sizeMb);
 		} catch (e) {
 			clearPending(local, backend);
 			log(`/data: checkpoint restore failed: ${e?.stack || e}`);
+			reportRestore(false);
 			ui.error("Checkpoint restore failed", e?.message || String(e));
 			return;
 		}
@@ -1051,6 +1213,7 @@ async function main() {
 	const relay = guestNet() === "0" ? null : viaComputer ?? hostedWisp;
 	const throughComputer = relay !== null && relay === viaComputer;
 	computer.setInternet(throughComputer ? "computer" : "site");
+	const networkRoute = relay === null ? "off" : throughComputer ? "computer" : "site";
 	if (throughComputer) log("network: Android's internet goes through this computer's helper");
 	// Install works from the start: files picked or dropped early wait for
 	// Android, with a message on the screen
@@ -1059,18 +1222,26 @@ async function main() {
 		const el = /** @type {HTMLButtonElement | null} */ (document.getElementById(id));
 		if (el) el.disabled = false;
 	}
-	ui.stage("Starting the Linux kernel…", 8);
 	/** @type {import("./sdk/web.mjs").DiskSpec[]} */
 	const disks = [
 		{ kind: "http", url: abs(img.system), readOnly: true },
 		{ kind: "http", url: abs(img.vendor), readOnly: true },
 		await dataDisk(img.hosted, backend),
 	];
+	bootClock.mark("storage");
 	const dataIndex = disks.findIndex((d) => d.kind === "data");
+	piecesAtStart.cutoff();
+	const showRelayNotice = relay && !throughComputer ? watchRelayNotice(document.getElementById("relay-notice")) : null;
+	const guestFiles = fetchGuestFiles(SCRIPTS);
+	guestFiles.catch(() => {});
+	ui.stage("Loading Linux kernel…", 8);
+	const keyboard = createKeyboard();
 	const vm = await createKernel({
 		kernel: "./kernel.wasm",
 		initrd: "./base.cpio",
 		cmdline: CMDLINE,
+		// Keep address randomization enabled for installed Android apps.
+		aslr: true,
 		distro: img.distro,
 		disks,
 		cpus,
@@ -1085,23 +1256,44 @@ async function main() {
 		shm: useWayland,
 		display: { width: screenSize.width, height: screenSize.height },
 		...(relay ? { net: { kind: "net", backend: { kind: "wisp", servers: relay } } } : {}),
-		log: (m) => log(`kernel: ${m}`),
+		...(audio ? { sound: audio } : {}),
+		onInput: keyboard.onInput,
+		onProgress: (progress) => {
+			if (progress.stage === "download") {
+				if (progress.what === "kernel") ui.detail(progress.done ? "Compiling Linux kernel…" : "Downloading Linux kernel…");
+				else ui.detail(progress.done ? "Preparing the virtual machine…" : "Downloading boot image…");
+			} else if (progress.stage === "compiled") ui.stage("Loading boot image…", 10);
+			else if (progress.stage === "start") ui.stage("Starting Linux kernel…", 14);
+		},
+		log: (m) => {
+			showRelayNotice?.(m);
+			if (relayWatch.line(m) === "unavailable") analytics.capture("network_relay_unavailable", { ...relayWatch.state(), network_route: networkRoute });
+			log(`kernel: ${m}`);
+		},
 	});
 	readiness.set("kernel");
 	computer.attachVm(vm.vsock);
 	log(`booted (transport ${vm.transport})`);
-	ui.stage("Starting the Linux kernel…", 14);
+	ui.stage("Setting up Android…", 16);
 	const box = document.getElementById("screen-box");
 	const canvas = document.getElementById("screen");
 	const stage = document.getElementById("wl-stage");
 	let wl = { active: false, commits: 0, gpuCommits: 0, gpuImages: 0, shmReads: 0, activeWin: null };
 	const st = paint(vm, canvas, () => wl.active);
 	if (useWayland) wl = attachWayland(vm, box, stage, canvas, (active) => { if (!active) st.kick(); });
-	wireInput(vm, box);
+	wireInput(vm, box, keyboard);
+	readiness.untilReady().then(() => keepStorage(navigator.storage)).then((kept) => log(`storage persistence: ${kept}`), () => {});
 	boundCapture = (o) => capture({ kmsCanvas: canvas, wl, screen: screenSize }, o);
 	void autotaps(vm);
 	// The app flushes the guest's disks on quit and when hidden (KW.sync()).
-	window.KW = { started: true, sync: (opts) => vm.sync(opts), stats: () => vm.stats(), wayland: () => ({ ...wl, activeWin: !!wl.activeWin }) };
+	window.KW = {
+		started: true,
+		sync: (opts) => vm.sync(opts),
+		stats: () => vm.stats(),
+		wayland: () => ({ ...wl, activeWin: !!wl.activeWin }),
+		sound: () => audio && { ...audio.stats(), output: audio.state, playing: audio.playing, muted: audio.muted },
+	};
+	syncWhenHidden((opts) => vm.sync(opts), document, window);
 
 	// Format concise JIT and block I/O telemetry from vm.stats().
 	const fmtStats = () => {
@@ -1122,12 +1314,8 @@ async function main() {
 	boundVm = vm;
 	boundExport = () => vm.exportDisk(dataIndex);
 	// The bring-up scripts into the guest, then Android's init in the background.
-	for (const name of SCRIPTS) {
-		const res = await fetch(`./scripts/${name}`);
-		const input = name.endsWith(".gz") ? new Uint8Array(await res.arrayBuffer()) : await res.text();
-		const r = await exec(`mkdir -p /mnt/host && cat > /mnt/host/${name} && chmod 755 /mnt/host/${name}`, { input });
-		if (r.exitCode !== 0) log(`copy ${name}: exit ${r.exitCode} ${r.stderr}`);
-	}
+	const unpacked = await exec("mkdir -p /mnt/host && tar -x -f - -C /mnt/host", { input: await guestFiles });
+	if (unpacked.exitCode !== 0) throw new Error(`guest files: tar exit ${unpacked.exitCode}: ${unpacked.stderr}`);
 	readiness.set("booting");
 	wireOnDemandWebView(exec, readiness, installer, gate);
 	// installapk=URL@S (tests): install the APK at URL, on this server,
@@ -1143,7 +1331,7 @@ async function main() {
 		}, Number(ia[2]) * 1000);
 	}
 	log("scripts in the guest; starting Android's init");
-	ui.stage("Starting system services…", 20, 92);
+	ui.stage("Loading Android system files…", 20, 92);
 	// Ready: Android says its boot completed (then a moment for the launcher to draw).
 	// One probe at a time. The old 2s poll started a new shell even when the last
 	// getprop was still running, and the page logged nothing until this flipped.
@@ -1156,6 +1344,50 @@ async function main() {
 		"$P | grep -E '^\\[(sys\\.boot_completed|init\\.svc\\.(zygote|system_server|surfaceflinger|bootanim))\\]:'";
 	const screenProbeCmd = "IPID=$(ps -o pid,args | awk '$2 == \"/system/bin/init\" && $3 == \"second_stage\" {print $1; exit}'); " +
 		"W=\"timeout 8 nsenter -t $IPID -m -p -u -r -w /system/bin/cmd window\"; $W size; $W density";
+	const reportReady = (props) => {
+		const nav = /** @type {Navigator & { deviceMemory?: number }} */ (navigator);
+		const gpu = probeGpuClass(document.createElement("canvas").getContext("webgl2"));
+		return sendWithin({
+			work: img.hosted ? Promise.all([piecesAtStart.result, cachedPieces(() => globalThis.caches)]) : Promise.resolve([null, null]),
+			ms: 1000,
+			fallback: [null, null],
+			onLeave: (handler) => {
+				addEventListener("pagehide", handler);
+				return () => removeEventListener("pagehide", handler);
+			},
+			send: ([before, after], leaving) =>
+				analytics.capture(
+					"android_ready",
+					{
+						...props,
+						emulator_phase: "ready",
+						...bootClock.durations(),
+						gpu_class: gpu,
+						cpu_threads: navigator.hardwareConcurrency ?? null,
+						device_memory_gb: nav.deviceMemory ?? null,
+						network_route: networkRoute,
+						...imageCacheProps(before, after, bootImages),
+					},
+					leaving ? BEACON : undefined,
+				),
+		});
+	};
+	const HEALTH_AFTER_MS = 60_000;
+	const watchHealth = () => {
+		const readyAt = performance.now();
+		const sample = (when, options = undefined) => {
+			const heap = /** @type {Performance & { memory?: { usedJSHeapSize: number } }} */ (performance).memory?.usedJSHeapSize;
+			analytics.capture("session_health", {
+				sample: when,
+				minutes_since_ready: roundTenths((performance.now() - readyAt) / 60_000),
+				...healthProps(vm.stats(), wl),
+				js_heap_mb: heap ? roundTenths(heap / 1048576) : null,
+				...relayWatch.state(),
+			}, options);
+		};
+		setTimeout(() => sample("ready_60s"), HEALTH_AFTER_MS);
+		addEventListener("pagehide", () => sample("page_hide", BEACON), { once: true });
+	};
 	const boot = readiness.bootId;
 	const watching = () => readiness.isCurrent(boot) && readiness.phase === "booting";
 	const watchBoot = async () => {
@@ -1179,6 +1411,16 @@ async function main() {
 			log("Android is ready (boot completed)");
 			if (!(await beforeFirstReady(exec, backend))) return;
 			readiness.markReady(boot);
+			analytics.log("info", "android boot completed", { boot_seconds: readiness.bootSecs, storage_backend: backend });
+			void reportReady({
+				boot_seconds: readiness.bootSecs,
+				cpus,
+				mem_mib: mem,
+				network_enabled: guestNet() === "1",
+				storage_backend: backend,
+				wayland: useWayland,
+			});
+			watchHealth();
 			exec(screenProbeCmd, { timeout: 20_000 })
 				.then((r) => log(`screen: ${describeScreenProbe(r)}`))
 				.catch((e) => log(`screen: probe failed (${e?.message || e})`));
@@ -1188,28 +1430,28 @@ async function main() {
 			// timeline=S (tests): Android's boot timeline into the page's log, S seconds after boot
 			if (q.get("timeline")) setTimeout(() => exec("/mnt/host/android-timeline.sh")
 				.then((r) => log(`timeline:\n${r.stdout}${r.stderr}`)), Number(q.get("timeline")) * 1000 || 5_000);
-			ui.stage("Almost there…", 96);
+			ui.stage("Opening Android home screen…", 96);
 			setTimeout(() => ui.ready(), 1500);
 			return;
 		}
 		const noinit = text.includes("NOINIT");
 		if (!text.trim()) log(`boot: no status yet; ${fmtStats()}`);
 		else {
-			if (noinit) ui.detail("Starting Android…");
-			else if (svc("system_server") === "running") ui.detail("Starting the home screen…");
-			else if (svc("zygote") === "running" || svc("surfaceflinger") === "running") ui.detail("Starting system services…");
+			if (svc("system_server") === "running") ui.detail("Opening Android home screen…");
+			else if (!noinit) ui.detail("Starting Android services…");
 			log(`boot: ${noinit ? "init not up yet" : `zygote=${svc("zygote")} system_server=${svc("system_server")} surfaceflinger=${svc("surfaceflinger")} bootanim=${svc("bootanim")}`}; ${fmtStats()}`);
 		}
 		if (watching()) setTimeout(watchBoot, noinit ? 2_000 : text.trim() ? 0 : 10_000);
 	};
 	setTimeout(watchBoot, 8_000);
-	const wait = Number(q.get("wait") || 1800);
 	const untrustedEnv = local && isUntrusted(local, backend) ? "UNDROID_UNTRUSTED_DATA=1 " : "";
-	exec(`${untrustedEnv}LOG_LINES=1 ANDROID_WAYLAND=${useWayland ? 1 : 0} REDROID_DPI=${screenSize.dpi} /mnt/host/android-init.sh ${wait} > /tmp/init-report.txt 2>&1`)
+	exec(`${untrustedEnv}REPORT=0 ANDROID_WAYLAND=${useWayland ? 1 : 0} REDROID_DPI=${screenSize.dpi} /mnt/host/android-init.sh > /tmp/init-report.txt 2>&1; ended=$?; tail -n 1 /tmp/init-report.txt; exit $ended`)
 		.then((r) => {
-			log(`android-init.sh ended: exit ${r.exitCode}`);
+			const why = r.stdout.trim() || `android-init.sh: exit ${r.exitCode}`;
+			log(`android-init.sh ended: exit ${r.exitCode}: ${why}`);
 			if (r.exitCode === SCRUB_FAILED) ui.error("Checkpoint restore failed", SCRUB_LEFT);
-			if (r.exitCode === MOUNT_FAILED) ui.error("Checkpoint restore failed", DATA_UNMOUNTED);
+			else if (r.exitCode === MOUNT_FAILED) ui.error("Checkpoint restore failed", DATA_UNMOUNTED);
+			else ui.error(readiness.phase === "ready" ? "Android stopped" : "Android could not start", why);
 		}).catch((e) => log(`init: ${e}`));
 	vm.gl?.ready?.then((r) => log(`GL renderer: ${r}`)).catch((e) => log(`GL: ${e}`));
 }

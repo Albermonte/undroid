@@ -1,20 +1,30 @@
 import { test, expect } from "@playwright/test";
-import { existsSync } from "node:fs";
-
-const images = ["kernel.wasm", "base.cpio", "system.img", "vendor.img"];
-const haveImages = images.every((f) => existsSync(new URL(`../../run/${f}`, import.meta.url)));
-
-function watchErrors(page) {
-	const errors = [];
-	page.on("pageerror", (e) => errors.push(e.message));
-	return errors;
-}
+import { haveImages, images, waitReady, watchErrors } from "./android-fixture.mjs";
 
 test("draws the page without booting", async ({ page }) => {
 	const errors = watchErrors(page);
 	await page.goto("/?idle=1");
 	await expect(page.locator("#log")).toContainText("idle: not booting");
 	expect(errors).toEqual([]);
+});
+
+test("the sound switch remembers a muted phone", async ({ page }) => {
+	const sound = page.locator("#chip-sound");
+	await page.goto("/?idle=1");
+	await expect(sound.locator("[data-sound=on]")).toHaveAttribute("aria-pressed", "true");
+	await sound.locator("[data-sound=off]").click();
+	await expect(sound.locator("[data-sound=off]")).toHaveAttribute("aria-pressed", "true");
+	await page.reload();
+	await expect(sound.locator("[data-sound=off]")).toHaveAttribute("aria-pressed", "true");
+	await sound.locator("[data-sound=on]").click();
+	await page.reload();
+	await expect(sound.locator("[data-sound=on]")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("sound=0 has no sound to switch", async ({ page }) => {
+	await page.goto("/?idle=1&sound=0");
+	await expect(page.locator("#chip-sound [data-sound=on]")).toBeDisabled();
+	await expect(page.locator("#chip-sound [data-sound=off]")).toBeDisabled();
 });
 
 test("the screen picker follows the URL", async ({ page }) => {
@@ -113,12 +123,133 @@ test("a tall screen fits a narrow window", async ({ page }) => {
 	}
 });
 
+test("load transitions stay on the compositor, and chips animate once the page is live", async ({ page }) => {
+	await page.addInitScript(() => {
+		const seen = new Set();
+		Object.defineProperty(window, "__loadTransitions", { value: seen });
+		const poll = () => {
+			for (const a of document.getAnimations()) if (a instanceof CSSTransition) seen.add(a.transitionProperty);
+			if (performance.now() < 2000) requestAnimationFrame(poll);
+		};
+		requestAnimationFrame(poll);
+	});
+	await page.goto("/?idle=1");
+	await page.waitForFunction(() => performance.now() > 2000);
+	const atLoad = await page.evaluate(() => [.../** @type {any} */ (window).__loadTransitions]);
+	expect(atLoad.filter((p) => !["transform", "opacity", "filter"].includes(p))).toEqual([]);
+	await page.locator('#chip-net [aria-pressed="false"]').hover();
+	await expect
+		.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.transitionProperty)))
+		.toContain("background-color");
+});
+
+test("the boot bar moves with transform", async ({ page }) => {
+	await page.goto("/?idle=1");
+	await expect.poll(() => page.locator("#boot-bar").evaluate((el) => el.style.transform)).toMatch(/^translateX\(-?\d+(\.\d)?%\)$/);
+	const bar = await page.locator("#boot-bar").evaluate((el) => ({ property: getComputedStyle(el).transitionProperty, width: el.style.width }));
+	expect(bar).toEqual({ property: "transform", width: "" });
+});
+
+test("the viewport lets visitors zoom", async ({ page }) => {
+	await page.goto("/?idle=1");
+	const content = await page.locator('meta[name="viewport"]').getAttribute("content");
+	expect(content).not.toMatch(/maximum-scale|user-scalable\s*=\s*(no|0)/);
+});
+
+test.describe("on a touch screen", () => {
+	test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
+
+	test("text fields and pickers are 16px, so iOS does not zoom when one gets focus", async ({ page }) => {
+		await page.goto("/?idle=1");
+		expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+		const ids = ["cp-name", "cp-to", "computer-code", "screen-pick"];
+		const sizes = await page.evaluate((list) => list.map((id) => getComputedStyle(document.getElementById(id)).fontSize), ids);
+		expect(Object.fromEntries(ids.map((id, i) => [id, sizes[i]]))).toEqual(Object.fromEntries(ids.map((id) => [id, "16px"])));
+	});
+});
+
+test("the WebGL 2 check stays off the main thread", async ({ page }) => {
+	await page.addInitScript(() => {
+		const calls = [];
+		Object.defineProperty(window, "__webgl2Calls", { value: calls });
+		const getContext = HTMLCanvasElement.prototype.getContext;
+		HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+			if (type === "webgl2") calls.push(this.isConnected ? "connected" : "detached");
+			return getContext.call(this, type, ...rest);
+		};
+	});
+	await page.goto("/");
+	await expect(page.locator("#log")).toContainText("isolated=true");
+	expect(await page.evaluate(() => /** @type {any} */ (window).__webgl2Calls)).toEqual([]);
+});
+
+function hideWorkerOffscreenCanvas() {
+	const PageBlob = Blob;
+	window.Blob = class extends PageBlob {
+		constructor(parts = [], options = {}) {
+			super(options.type === "text/javascript" ? ["delete self.OffscreenCanvas;", ...parts] : parts, options);
+		}
+	};
+}
+
+test("a page whose workers have no WebGL 2 uses its own", async ({ page }) => {
+	await page.addInitScript(hideWorkerOffscreenCanvas);
+	await page.goto("/");
+	await expect(page.locator("#log")).toContainText("isolated=true");
+	await expect(page.locator("#error")).toBeHidden();
+});
+
+test("a browser with no WebGL 2 in its workers or its page is told it is missing", async ({ page }) => {
+	await page.addInitScript(hideWorkerOffscreenCanvas);
+	await page.addInitScript(() => Reflect.deleteProperty(window, "OffscreenCanvas"));
+	await page.goto("/");
+	await expect(page.locator("#error")).toBeVisible();
+	await expect(page.locator("#error-title")).toHaveText("No WebGL 2");
+});
+
+test("the log names the WebGL 2 renderer", async ({ page }) => {
+	await page.goto("/");
+	await expect(page.locator("#log")).toContainText(/webgl2: \S/);
+});
+
+test("a browser without JSPI is told what it lacks", async ({ page }) => {
+	await page.addInitScript(() => {
+		Reflect.deleteProperty(WebAssembly, "Suspending");
+		Reflect.deleteProperty(WebAssembly, "promising");
+	});
+	await page.goto("/");
+	await expect(page.locator("#error")).toBeVisible();
+	await expect(page.locator("#error-title")).toHaveText("This browser can't run it");
+	await expect(page.locator("#error-text")).toContainText("WebAssembly stack switching (JSPI)");
+});
+
 test("boots Android to boot_completed", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
 	test.setTimeout(600_000);
 	const errors = watchErrors(page);
-	await page.goto("/");
+	const template = /\/data-redroid16-.*\.kwsparse\.gz(?:\.json)?$/;
+	const { promise: imageHeld, resolve: releaseImage } = Promise.withResolvers();
+	const { promise: setupHeld, resolve: releaseSetup } = Promise.withResolvers();
+	await page.route(template, async (route) => {
+		if (route.request().method() === "GET") await imageHeld;
+		await route.continue();
+	});
+	await page.route("**/scripts/android-chroot.sh", async (route) => {
+		await setupHeld;
+		await route.continue();
+	});
+	const boot = page.locator("#boot");
+	try {
+		await page.goto("/");
+		await expect(boot.getByRole("heading")).toHaveText(/Downloading.*image/);
+		releaseImage(undefined);
+		await expect(boot.getByRole("heading")).toHaveText("Setting up Android…", { timeout: 60_000 });
+	} finally {
+		releaseImage(undefined);
+		releaseSetup(undefined);
+	}
 	await expect(page.locator("#log")).toContainText("Android is ready (boot completed)", { timeout: 540_000 });
+	await expect(boot).toBeHidden();
 	expect(errors).toEqual([]);
 	const keptByPage = await page.evaluate(() => [
 		{ code: "F12" },
@@ -132,6 +263,15 @@ test("boots Android to boot_completed", async ({ page }) => {
 		return down.defaultPrevented;
 	}));
 	expect(keptByPage, "browser shortcuts reach the browser; other keys go to Android").toEqual([false, false, false, true]);
+	const screenKeeps = await page.evaluate(() => {
+		const box = document.getElementById("screen-box");
+		const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+		box.dispatchEvent(menu);
+		const wheel = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 30 });
+		box.dispatchEvent(wheel);
+		return [menu.defaultPrevented, wheel.defaultPrevented];
+	});
+	expect(screenKeeps, "the screen keeps right clicks and the wheel from the page").toEqual([true, true]);
 });
 
 test("boots Android at a chosen screen size", async ({ page }) => {
@@ -142,4 +282,50 @@ test("boots Android at a chosen screen size", async ({ page }) => {
 	await expect(page.locator("#log")).toContainText("Android is ready (boot completed)", { timeout: 540_000 });
 	await expect(page.locator("#log")).toContainText("screen: Physical size: 540x1200; Physical density: 210", { timeout: 60_000 });
 	expect(errors).toEqual([]);
+});
+
+/** @param {import("@playwright/test").Page} page @param {string} after */
+const afterChroot = (page, after) => page.route("**/scripts/android-chroot.sh", async (route) => {
+	const response = await route.fetch();
+	await route.fulfill({ response, body: `${await response.text()}\n${after}\n` });
+});
+
+test("a guest file the server does not have stops the boot", async ({ page }) => {
+	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+	test.setTimeout(300_000);
+	await page.route("**/scripts/android-chroot.sh", (route) => route.fulfill({ status: 404, body: "not found" }));
+	await page.goto("/");
+	await expect(page.locator("#error-title")).toHaveText("Android could not start", { timeout: 240_000 });
+	await expect(page.locator("#error-text")).toHaveText("./scripts/android-chroot.sh: HTTP 404");
+	await expect(page.locator("#boot")).toBeHidden();
+});
+
+test("the page says when Android's init is missing", async ({ page }) => {
+	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+	test.setTimeout(300_000);
+	await afterChroot(page, "mount -t tmpfs tmpfs /android/system/bin");
+	await page.goto("/");
+	await expect(page.locator("#error-title")).toHaveText("Android could not start", { timeout: 240_000 });
+	await expect(page.locator("#error-text")).toHaveText("android-init.sh: no Android init at /android/system/bin/init (is system.img attached?)");
+	await expect(page.locator("#boot")).toBeHidden();
+});
+
+test("the page says when Android's init ends", async ({ page }) => {
+	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+	test.setTimeout(300_000);
+	await afterChroot(page, "printf '#!/nowhere/sh\\n' > /tmp/broken-init && chmod 755 /tmp/broken-init && mount --bind /tmp/broken-init /android/system/bin/init");
+	await page.goto("/");
+	await expect(page.locator("#error-title")).toHaveText("Android could not start", { timeout: 240_000 });
+	await expect(page.locator("#error-text")).toHaveText(/^android-init\.sh: Android's init ended \(exit [1-9]\d*\): \S/);
+	await expect(page.locator("#boot")).toBeHidden();
+});
+
+test("the page says when Android stops after its boot", async ({ page }) => {
+	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+	test.setTimeout(600_000);
+	await page.goto("/");
+	await waitReady(page);
+	await page.evaluate(() => /** @type {any} */ (window).undroid.shell({ cmd: "setprop sys.powerctl reboot" }));
+	await expect(page.locator("#error-title")).toHaveText("Android stopped", { timeout: 120_000 });
+	await expect(page.locator("#error-text")).toHaveText(/^android-init\.sh: Android's init ended \(exit [1-9]\d*\)(: \S.*)?$/);
 });
