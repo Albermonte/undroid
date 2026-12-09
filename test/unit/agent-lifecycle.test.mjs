@@ -248,6 +248,7 @@ function setup({ phase = "ready", exec = undefined } = {}) {
 		agentEnabled: () => true,
 		quota: async () => null,
 		computer: () => ({ kind: "off", internet: "site", relayDropped: false }),
+		camera: () => ({ source: "scene", state: "idle", stream: null }),
 		evdev: () => undefined,
 		sleep: async (ms) => {
 			clock.t += ms;

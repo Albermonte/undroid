@@ -125,6 +125,7 @@ async function statusOf(deps) {
 		storage: m.storage,
 		agentTools: deps.agentEnabled(),
 		storageQuota: await deps.quota().catch(() => null),
+		camera: deps.camera(),
 		computer: { link: link.kind, adbPort: link.adbPort ?? null, internet: link.internet, relayDropped: Boolean(link.relayDropped) },
 	};
 }
@@ -133,7 +134,7 @@ export function defineTools(registry, deps) {
 	registry.define({
 		name: "status",
 		description:
-			"The phone's state: phase (idle, loading, kernel, booting, ready, restarting, error, locked), boot id, boot time, screen size in Android pixels, CPUs, memory, network, storage backend, last error, browser storage quota, and the link to this computer's adb helper (computer.link, computer.adbPort for adb connect 127.0.0.1:<adbPort>, computer.internet). Works in every phase.",
+			"The phone's state: phase (idle, loading, kernel, booting, ready, restarting, error, locked), boot id, boot time, screen size in Android pixels, CPUs, memory, network, storage backend, last error, browser storage quota, the camera source and state (camera), and the link to this computer's adb helper (computer.link, computer.adbPort for adb connect 127.0.0.1:<adbPort>, computer.internet). Works in every phase.",
 		inputSchema: schema({}),
 		needs: "any",
 		readOnly: true,
@@ -391,6 +392,7 @@ export function defineTools(registry, deps) {
 
 	defineLifecycleTools(registry, deps);
 	defineInstallTools(registry, deps);
+	defineCameraTools(registry, deps);
 	defineCheckpointTools(registry, deps);
 }
 
@@ -706,6 +708,49 @@ function defineInstallTools(registry, deps) {
 			const r = await deps.installer.installQueued(file);
 			if (!r.ok) throw new AgentError("GUEST_ERROR", r.output);
 			return { ok: true, pkg: r.pkg, output: r.output };
+		},
+	});
+}
+
+const CAMERA_SOURCES = ["scene", "webcam", "image"];
+
+function stagedImage(deps, uploadId) {
+	const file = deps.uploads.get(uploadId);
+	if (!file) throw new AgentError("BAD_ARGS", `no upload "${uploadId}"; call uploads`);
+	if (!file.type.startsWith("image/")) throw new AgentError("BAD_ARGS", `upload "${uploadId}" is not an image`);
+	return file;
+}
+
+function defineCameraTools(registry, deps) {
+	registry.define({
+		name: "camera_source",
+		description:
+			"Choose what Android's camera shows: scene (a virtual room), webcam (the browser's camera; the browser may ask for permission) or image (a staged image/* upload, passed as uploadId, or the last one). Returns the camera status: source, state (idle, streaming, asking, denied, unavailable) and the stream's size.",
+		inputSchema: schema(
+			{ source: { type: "string", enum: CAMERA_SOURCES }, uploadId: { type: "string", maxLength: 32 } },
+			["source"],
+		),
+		needs: "any",
+		check: ({ source, uploadId }) => {
+			if (uploadId !== undefined) stagedImage(deps, uploadId);
+			else if (source === "image" && !deps.cameraImage.has()) {
+				throw new AgentError("BAD_ARGS", "no image yet; stage one on #agent-upload and pass its uploadId");
+			}
+		},
+		handler: async ({ source, uploadId }) => {
+			if (uploadId !== undefined) {
+				const file = stagedImage(deps, uploadId);
+				let bitmap;
+				try {
+					bitmap = await deps.decodeImage(file);
+				} catch (e) {
+					throw new AgentError("BAD_ARGS", `could not read "${file.name}" as an image: ${e?.message || e}`);
+				}
+				deps.cameraImage.set(bitmap);
+				deps.uploads.delete(uploadId);
+			}
+			deps.cameraSwitch.pick(source);
+			return deps.cameraSwitch.state();
 		},
 	});
 }

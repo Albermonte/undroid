@@ -144,6 +144,7 @@ function setup({ phase = "ready", quota = { usage: 0, quota: 100 * GIB4 }, usedK
 		agentEnabled: () => true,
 		quota: async () => quota,
 		computer: () => ({ kind: "off", internet: "site", relayDropped: false }),
+		camera: () => ({ source: "scene", state: "idle", stream: null }),
 		evdev: () => undefined,
 		sleep: async () => {},
 		capture: async () => ({}),
