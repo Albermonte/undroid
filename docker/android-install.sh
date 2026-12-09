@@ -14,6 +14,31 @@
 # app that takes it into every app that shows web content. Only the page's own
 # WebView download ("webview") may install it, and android-webview.sh trusts
 # only that install or a system package.
+A=/android
+# Android's path of a file under /android/data
+apath() { echo "/data${1#$A/data}"; }
+# kwemu runs 64-bit ARM only; standalones/ holds bundletool's whole-app APKs
+# for devices without split support
+select_apks() {
+	other='[._-](armeabi_v7a|armeabi|x86|x86_64|mips|mips64)\.apk$'
+	all=$(cat)
+	split=$(echo "$all" | grep -v '/standalones/') && all=$split
+	if echo "$all" | grep -qiE "$other" && ! echo "$all" | grep -qiE '[._-]arm64_v8a\.apk$'; then
+		return 1
+	fi
+	echo "$all" | grep -viE "$other" || :
+}
+write_splits() {
+	n=0
+	while IFS= read -r a; do
+		n=$((n + 1))
+		chmod 644 "$a"
+		w=$($PM install-write -S "$(stat -c %s "$a")" "$1" "$n-$(basename "$a")" "$(apath "$a")" 2>&1 </dev/null)
+		case "$w" in *Success*) ;; *) $PM install-abandon "$1" >/dev/null 2>&1; fail "writing $(basename "$a"): $w" ;; esac
+	done <<EOF
+$2
+EOF
+}
 f=$1
 role=$2
 [ -f "$f" ] || { echo "Failure [no such file: $f]"; exit 1; }
@@ -22,9 +47,6 @@ fail() { rm -rf "$f" "${d:-}"; echo "Failure [$1]"; exit 1; }
 [ -n "$IPID" ] || fail "Android is not running"
 CH="nsenter -t $IPID -m -p -u -r -w"
 [ "$($CH /system/bin/getprop sys.boot_completed)" = 1 ] || fail "Android is still booting"
-A=/android
-# Android's path of a file under /android/data
-apath() { echo "/data${1#$A/data}"; }
 WV=com.android.webview
 WV_TRUSTED=$A/data/misc/undroid-webview.path
 wv_path() { $CH /system/bin/cmd package path $WV 2>/dev/null; }
@@ -48,26 +70,16 @@ case "$f" in
 	mkdir -p "$d"
 	unzip -q -o "$f" -d "$d" >/dev/null 2>&1 || fail "not a readable app bundle (an encrypted .apkm from an old APKMirror?)"
 	rm -f "$f"
-	# The splits for another CPU (kwemu runs 64-bit ARM only)
-	other='[._](armeabi_v7a|armeabi|x86|x86_64|mips|mips64)\.apk$'
 	all=$(find "$d" -name '*.apk' | sort)
 	[ -n "$all" ] || fail "no APK in the bundle"
-	apks=$(echo "$all" | grep -viE "$other")
-	if echo "$all" | grep -qiE "$other" && ! echo "$all" | grep -qiE '[._]arm64_v8a\.apk$'; then
-		fail "INSTALL_FAILED_NO_MATCHING_ABIS: the bundle has no 64-bit ARM (arm64-v8a) code"
-	fi
+	apks=$(echo "$all" | select_apks) || fail "INSTALL_FAILED_NO_MATCHING_ABIS: the bundle has no 64-bit ARM (arm64-v8a) code"
+	[ -n "$apks" ] || fail "no APK in the bundle"
 	# One install session for all of them: create, write each, commit
 	PM="$CH /system/bin/cmd package"
 	out=$($PM install-create -r -g 2>&1)
 	sid=$(echo "$out" | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')
 	[ -n "$sid" ] || fail "install session: $out"
-	n=0
-	for a in $apks; do
-		n=$((n + 1))
-		chmod 644 "$a"
-		w=$($PM install-write -S "$(stat -c %s "$a")" "$sid" "$n-$(basename "$a")" "$(apath "$a")" 2>&1)
-		case "$w" in *Success*) ;; *) $PM install-abandon "$sid" >/dev/null 2>&1; fail "writing $(basename "$a"): $w" ;; esac
-	done
+	write_splits "$sid" "$apks"
 	out=$($PM install-commit "$sid" 2>&1)
 	# Game data (.xapk): Android/obb/PACKAGE/ to the shared storage
 	if [ -d "$d/Android/obb" ] && echo "$out" | grep -q Success; then
