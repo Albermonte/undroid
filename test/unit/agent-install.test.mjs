@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AgentError, createGate } from "../../web/agent/core.js";
 import { createReadiness } from "../../web/agent/readiness.js";
-import { createInstaller } from "../../web/agent/install.js";
+import { createInstaller, installFailureText } from "../../web/agent/install.js";
 
 const flush = () => new Promise((r) => setImmediate(r));
 const A1 = "package:/data/app/~~a==/com.a-1==/base.apk=com.a";
@@ -252,4 +252,34 @@ test("the webview role reaches the script only when asked", async () => {
 	assert.equal(installs.length, 2);
 	assert.ok(!installs[0].endsWith(" webview"));
 	assert.ok(installs[1].endsWith(" webview"));
+});
+
+test("installFailureText says Android's refusals in plain words", () => {
+	/** @type {[string, RegExp][]} */
+	const plain = [
+		["Failure [INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries, res=-113]", /arm64-v8a/],
+		["Failure [INSTALL_FAILED_MISSING_SHARED_LIBRARY: Package x requires unavailable shared library com.google.android.maps; failing!]", /system library .*microG/],
+		["Failure [INSTALL_FAILED_OLDER_SDK: Requires newer sdk version #37 (current version is #36)]", /newer Android/],
+		["Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]", /no room/],
+		["Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package com.a signatures do not match newer version; ignoring!]", /signed by someone else/],
+		["Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected: Update version code 1 is older than current 2]", /newer version of this app/],
+		["Failure [INSTALL_FAILED_DEPRECATED_SDK_VERSION: App package must target at least SDK version 24, but found 23]", /made for Android 6 or older/],
+		["Failure [INSTALL_FAILED_TEST_ONLY: installPackageLI]", /test build/],
+		["Failure [INSTALL_PARSE_FAILED_NO_CERTIFICATES: Failed collecting certificates]", /cannot read this file as an app/],
+		["Failure [INSTALL_PARSE_FAILED_BAD_PACKAGE_NAME: Invalid manifest package: must have at least one '.' separator]", /cannot read this file as an app/],
+	];
+	for (const [out, want] of plain) assert.match(installFailureText(out), want, out);
+});
+
+test("installFailureText keeps a refusal it has no words for", () => {
+	assert.equal(installFailureText("Failure [INSTALL_FAILED_ABORTED: User rejected permissions]"), "Failure [INSTALL_FAILED_ABORTED: User rejected permissions]");
+	assert.equal(installFailureText("Failure [Android is still booting]"), "Failure [Android is still booting]");
+});
+
+test("a refused install says why in plain words and keeps Android's text", async () => {
+	const output = "Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]";
+	const { installer, said } = setup({ installExit: 1, installOutput: output });
+	const r = await installer.installQueued(apk());
+	assert.equal(r.output, output);
+	assert.ok(said.includes("app.apk: not installed: a newer version of this app is already installed"), said.join("\n"));
 });

@@ -7,6 +7,23 @@ const CHUNK = 8 << 20;
 const TMP = "/android/data/local/tmp";
 const NO_ARM64 =
 	"this download has no 64-bit ARM (arm64-v8a) code, and this Android runs 64-bit apps only. Look for an arm64-v8a variant of the app";
+/** @type {[RegExp, string][]} */
+const PLAIN_REFUSALS = [
+	[/INSTALL_FAILED_NO_MATCHING_ABIS/, NO_ARM64],
+	[/INSTALL_FAILED_MISSING_SHARED_LIBRARY/, "this app needs a system library this phone does not have, often a Google one that microG does not provide"],
+	[/INSTALL_FAILED_OLDER_SDK/, "this app needs a newer Android than this phone's Android 16"],
+	[/INSTALL_FAILED_INSUFFICIENT_STORAGE/, "the phone has no room for this app. Uninstall apps to make room"],
+	[/INSTALL_FAILED_UPDATE_INCOMPATIBLE/, "another copy of this app, signed by someone else, is installed. Uninstall it first"],
+	[/INSTALL_FAILED_VERSION_DOWNGRADE/, "a newer version of this app is already installed"],
+	[/INSTALL_FAILED_DEPRECATED_SDK_VERSION/, "this app was made for Android 6 or older, which Android 16 does not install"],
+	[/INSTALL_FAILED_TEST_ONLY/, "this is a test build of the app, which Android installs only when asked with its -t flag"],
+	[/INSTALL_PARSE_FAILED_/, "Android cannot read this file as an app: it is damaged, not signed or badly built"],
+];
+
+/** Android's install refusal in plain words, or its own text when there are none. */
+export function installFailureText(out) {
+	return PLAIN_REFUSALS.find(([code]) => code.test(out))?.[1] ?? out;
+}
 
 const ANDROID_FAILURE = /Failure \[(INSTALL_(?:PARSE_)?FAILED_[A-Z0-9_]+)/;
 const ANDROID_FAILURE_CODES = new Set(
@@ -62,7 +79,7 @@ export function createInstaller({ exec, readiness, gate, say, chunk = CHUNK, rep
 		r = await exec(`/mnt/host/android-install.sh ${path}${webview ? " webview" : ""}`);
 		const out = String(r.stdout || r.stderr || "").trim();
 		if (r.exitCode !== 0) {
-			const why = /INSTALL_FAILED_NO_MATCHING_ABIS/.test(out) ? NO_ARM64 : out || `exit ${r.exitCode}`;
+			const why = installFailureText(out) || `exit ${r.exitCode}`;
 			say(`${file.name}: not installed: ${why}`);
 			return { result: result(file, false, out || `exit ${r.exitCode}`), reason: failureReason(out) };
 		}
