@@ -20,6 +20,7 @@ import { watchRelayNotice } from "./relay-notice.js";
 import { checkSupport, createAudioOut, createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse, resetDataDisk, gzipBlob, importDataDisk } from "./sdk/web.mjs";
 import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
 import { createTouchScreen } from "./touch.js";
+import { createKeyboard, KEY_CAPSLOCK } from "./keyboard.js";
 import { isolationFailure, keepStorage, supportFailure, webgl2Renderer } from "./support.js";
 import { createReadiness } from "./agent/readiness.js";
 import { AgentError, createGate, createJobs, createQueue, createRegistry } from "./agent/core.js";
@@ -165,7 +166,7 @@ const CMDLINE = "console=hvc0 rdinit=/init kw.user=root printk.devkmsg=on log_bu
 const KEY_BACK = 158;
 
 /** Pointer on the canvas -> the touchscreen; keys -> the keyboard. */
-function wireInput(vm, canvas) {
+function wireInput(vm, canvas, keyboard) {
 	const ev = () => vm.evdev;
 	const at = (e) => {
 		const r = canvas.getBoundingClientRect();
@@ -216,10 +217,13 @@ function wireInput(vm, canvas) {
 			if (isDown && typesInPage(e)) return;
 			const code = keys[e.code] ?? domCodeToLinux(e.code);
 			if (code === undefined) return;
-			if (isDown ? browserShortcut(e) : !held.has(code)) return;
-			if (isDown) held.add(code);
-			else held.delete(code);
-			ev()?.key(code, isDown);
+			if (code !== KEY_CAPSLOCK) {
+				if (isDown ? browserShortcut(e) : !held.has(code)) return;
+				if (isDown) held.add(code);
+				else held.delete(code);
+			}
+			const input = ev();
+			if (input) keyboard.send(input, code, isDown, e.getModifierState("CapsLock"));
 			e.preventDefault();
 		});
 	}
@@ -1165,6 +1169,7 @@ async function main() {
 	piecesAtStart.cutoff();
 	const showRelayNotice = relay && !throughComputer ? watchRelayNotice(document.getElementById("relay-notice")) : null;
 	ui.stage("Loading Linux kernel…", 8);
+	const keyboard = createKeyboard();
 	const vm = await createKernel({
 		kernel: "./kernel.wasm",
 		initrd: "./base.cpio",
@@ -1185,6 +1190,7 @@ async function main() {
 		display: { width: screenSize.width, height: screenSize.height },
 		...(relay ? { net: { kind: "net", backend: { kind: "wisp", servers: relay } } } : {}),
 		...(audio ? { sound: audio } : {}),
+		onInput: keyboard.onInput,
 		onProgress: (progress) => {
 			if (progress.stage === "download") {
 				if (progress.what === "kernel") ui.detail(progress.done ? "Compiling Linux kernel…" : "Downloading Linux kernel…");
@@ -1208,7 +1214,7 @@ async function main() {
 	let wl = { active: false, commits: 0, gpuCommits: 0, gpuImages: 0, shmReads: 0, activeWin: null };
 	const st = paint(vm, canvas, () => wl.active);
 	if (useWayland) wl = attachWayland(vm, box, stage, canvas, (active) => { if (!active) st.kick(); });
-	wireInput(vm, box);
+	wireInput(vm, box, keyboard);
 	readiness.untilReady().then(() => keepStorage(navigator.storage)).then((kept) => log(`storage persistence: ${kept}`), () => {});
 	boundCapture = (o) => capture({ kmsCanvas: canvas, wl, screen: screenSize }, o);
 	void autotaps(vm);

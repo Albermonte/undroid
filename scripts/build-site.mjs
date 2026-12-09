@@ -68,6 +68,7 @@ const pageBin = [
 	"screen-page.js",
 	"support.js",
 	"touch.js",
+	"keyboard.js",
 	"sw.js",
 	"favicon.svg",
 	"og.png",
