@@ -14,7 +14,7 @@ const FILES = {
 };
 
 const serve = (files) => async (url) => {
-	const name = url.replace(/^\.\/scripts\//, "");
+	const name = url.replace(/^\/scripts\//, "");
 	if (!(name in files)) return new Response("not found", { status: 404 });
 	return new Response(files[name]);
 };
@@ -37,5 +37,5 @@ for (const { bin, args } of extractors) {
 }
 
 test("a guest file the server does not have stops the copy", async () => {
-	await assert.rejects(fetchGuestFiles(["android-init.sh", "gone.sh"], serve(FILES)), { message: "./scripts/gone.sh: HTTP 404" });
+	await assert.rejects(fetchGuestFiles(["android-init.sh", "gone.sh"], serve(FILES)), { message: "/scripts/gone.sh: HTTP 404" });
 });

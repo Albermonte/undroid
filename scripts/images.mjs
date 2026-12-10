@@ -18,11 +18,14 @@ const RUN = join(root, "run");
 const GITHUB_MAX_ASSET = 2 * 1024 ** 3;
 
 export function siteInputs(androidJs) {
-	const template = /template: "\.\/([^"]+)"/.exec(androidJs)[1];
+	const template = /PHONE_DATA = .*?template: "\/([^"]+)"/.exec(androidJs)[1];
+	const tvTemplate = /TV_DATA = .*?template: "\/([^"]+)"/.exec(androidJs)[1];
 	return {
 		template,
+		tvTemplate,
 		required: ["kernel.wasm", "base.cpio", template, "system.img", "vendor.img"],
 		optional: ["webview.apk"],
+		tv: ["tv-system.img", tvTemplate],
 	};
 }
 
@@ -77,10 +80,11 @@ export function assertReleaseAssets(tag, names, assetNames) {
 const gh = (args) => execFileSync("gh", args, { cwd: root, encoding: "utf8" }).trim();
 
 async function publish() {
-	const { required, optional } = siteInputs(readFileSync(join(root, "web/android.js"), "utf8"));
-	const missing = required.filter((name) => !existsSync(join(RUN, name)));
+	const { required, optional, tv } = siteInputs(readFileSync(join(root, "web/android.js"), "utf8"));
+	const tvHere = tv.filter((name) => existsSync(join(RUN, name)));
+	const missing = [...required, ...(tvHere.length ? tv : [])].filter((name) => !existsSync(join(RUN, name)));
 	if (missing.length) throw new Error(`run/ lacks ${missing.join(", ")}`);
-	const names = [...required, ...optional.filter((name) => existsSync(join(RUN, name)))];
+	const names = [...required, ...optional.filter((name) => existsSync(join(RUN, name))), ...tvHere];
 
 	const files = {};
 	for (const name of names) {

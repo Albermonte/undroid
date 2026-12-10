@@ -12,9 +12,9 @@
   "assets": {
     "directory": ".build/site",
     "binding": "ASSETS",
-    // The Worker runs first only for the page itself (to send other hosts to
+    // The Worker runs first only for the pages themselves (to send other hosts to
     // the canonical one); every other file is served without it (free)
-    "run_worker_first": ["/", "/index.html"]
+    "run_worker_first": ["/", "/index.html", "/tv", "/tv/", "/tv/index.html"]
   },
   // undroid.run (a zone in this account): Cloudflare makes the DNS records
   // and certificates. www and workers.dev redirect to it and cannot open

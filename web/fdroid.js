@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 export async function downloadApk(app) {
-	const response = await fetch("./fdroid/" + encodeURIComponent(app.file));
+	const response = await fetch("/fdroid/" + encodeURIComponent(app.file));
 	if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}).`);
 	const data = await response.arrayBuffer();
 	const digest = await crypto.subtle.digest("SHA-256", data);
@@ -62,7 +62,7 @@ export function mountFdroid(install) {
 		if (!apps) {
 			status.textContent = "Loading apps…";
 			try {
-				loading ??= fetch("./fdroid-catalog.json").then((response) => {
+				loading ??= fetch("/fdroid-catalog.json").then((response) => {
 					if (!response.ok) throw new Error();
 					return response.json();
 				});

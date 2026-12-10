@@ -16,6 +16,8 @@ import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { newNonce, pageCsp } from "../cloudflare/csp.js";
 import { serveFdroid } from "./fdroid.mjs";
+import { siteInputs } from "./images.mjs";
+import { TV_PATH, tvPage } from "./tv-page.mjs";
 import { attachWisp } from "./wisp-node.mjs";
 
 const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -25,8 +27,7 @@ const docker = join(repo, "docker");
 const distros = join(repo, "distros");
 const sdk = join(repo, "node_modules/unkernel/dist");
 const wland = join(repo, "node_modules/wland/dist");
-const androidTv = process.env.UNDROID_TV === "1";
-const port = Number(process.argv[2] || process.env.UNDROID_PORT || (androidTv ? 8896 : 8788));
+const port = Number(process.argv[2] || process.env.UNDROID_PORT || 8788);
 const testHooks = process.env.UNDROID_TEST_HOOKS === "1";
 
 const types = {
@@ -151,17 +152,11 @@ function send(req, res, file) {
 	createReadStream(file).pipe(res);
 }
 
-function missing() {
+function missing(names) {
 	const js = readFileSync(join(web, "android.js"), "utf8");
 	const distro = /const DISTRO = "\/distros\/([^"]+)"/.exec(js)?.[1];
-	const system = androidTv ? "tv/system.img" : "system.img";
-	const template = androidTv ? "tv/data.kwsparse.gz" : /template: "\.\/([^"]+)"/.exec(js)?.[1];
 	const want = [
-		["run/kernel.wasm", join(run, "kernel.wasm")],
-		["run/base.cpio", join(run, "base.cpio")],
-		[`run/${system}`, join(run, system)],
-		["run/vendor.img", join(run, "vendor.img")],
-		[template ? `run/${template}` : "run/<data template>", template ? join(run, template) : ""],
+		...names.map((name) => [`run/${name}`, join(run, name)]),
 		[distro ? `distros/${distro}` : "distros/<alpine>", distro ? join(distros, distro) : ""],
 	];
 	return want.filter(([, file]) => !file || !existsSync(file)).map(([label]) => label);
@@ -183,6 +178,15 @@ const server = createServer((req, res) => {
 		res.end();
 		return;
 	}
+	if (url.pathname === "/tv" || url.pathname === "/tv/index.html") {
+		res.writeHead(301, { ...isolation, location: `${TV_PATH}${url.search}` });
+		res.end();
+		return;
+	}
+	if (url.pathname === TV_PATH) {
+		sendPage(req, res, join(web, "index.html"), tvPage);
+		return;
+	}
 	const file = locate(url.pathname);
 	if (!file || !existsSync(file)) {
 		res.writeHead(404, isolation);
@@ -193,10 +197,9 @@ const server = createServer((req, res) => {
 	else send(req, res, file);
 });
 
-function sendPage(req, res, file) {
+function sendPage(req, res, file, transform = (/** @type {string} */ html) => html) {
 	const nonce = newNonce();
-	let html = readFileSync(file, "utf8").replace(/<script\b/g, `<script nonce="${nonce}"`);
-	if (androidTv) html = html.replace("<html ", "<html data-android-tv ");
+	const html = transform(readFileSync(file, "utf8")).replace(/<script\b/g, `<script nonce="${nonce}"`);
 	res.writeHead(200, {
 		...isolation,
 		"content-type": types[".html"],
@@ -219,7 +222,10 @@ server.on("error", (/** @type {NodeJS.ErrnoException} */ err) => {
 server.listen(port, "127.0.0.1", () => {
 	const url = `http://127.0.0.1:${port}/`;
 	console.log(url);
-	const gone = missing();
+	const inputs = siteInputs(readFileSync(join(web, "android.js"), "utf8"));
+	const gone = missing(inputs.required);
+	const tvGone = missing(inputs.tv);
+	console.log(tvGone.length ? `TV (${url}tv/) needs ${tvGone.join(", ")}: docs/android-tv.md` : `TV: ${url}tv/`);
 	if (gone.length) {
 		console.log("The page will load. Boot needs files that are built, not committed:");
 		for (const f of gone) console.log(`  missing ${f}`);

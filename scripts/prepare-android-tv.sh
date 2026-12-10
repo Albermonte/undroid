@@ -4,14 +4,16 @@ set -eu
 
 archive=${1:?usage: sh scripts/prepare-android-tv.sh WAYDROID_TV_SYSTEM.zip}
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-dest=$root/run/tv
-[ ! -e "$dest" ] || { echo "$dest already exists" >&2; exit 1; }
-mkdir -p "$root/run"
-work=$(mktemp -d "$root/run/.prepare-tv.XXXXXX")
+run=$root/run
+template=$(cd "$root" && node -e 'import("./scripts/images.mjs").then(({ siteInputs }) => console.log(siteInputs(require("fs").readFileSync("web/android.js", "utf8")).tvTemplate))')
+for f in tv-system.img "$template"; do
+	[ ! -e "$run/$f" ] || { echo "$run/$f already exists" >&2; exit 1; }
+done
+mkdir -p "$run"
+work=$(mktemp -d "$run/.prepare-tv.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-mkdir "$work/ready"
 
-python3 - "$archive" "$work/ready/system.img" <<'PY'
+python3 - "$archive" "$work/system.img" <<'PY'
 import hashlib
 import shutil
 import sys
@@ -27,25 +29,9 @@ with open(sys.argv[1], "rb") as source:
         shutil.copyfileobj(image, out, length=1024 * 1024)
 PY
 
-cd "$work"
-image=ready/system.img
-layout=/system/usr/keylayout
-remote=$layout/Vendor_6b77_Product_0001.kl
-debugfs -R "cat $layout/Generic.kl" "$image" > generic.kl
-sed -E 's/^(key +28 +)ENTER$/\1DPAD_CENTER/' generic.kl > remote.kl
-grep -Eq '^key +28 +DPAD_CENTER$' remote.kl
-debugfs -w -f - "$image" <<CMDS
-mkdir /ipc
-mkdir /metadata
-write remote.kl $remote
-CMDS
-# debugfs can exit zero after a failed command.
-for dir in /ipc /metadata; do
-    debugfs -R "stat $dir" "$image" | grep -q 'Type: directory'
-done
-debugfs -R "cat $remote" "$image" > written.kl
-cmp remote.kl written.kl
-
-mke2fs -q -F -t ext4 -b 4096 -O '^metadata_csum,^metadata_csum_seed,^orphan_file' -L data data.img 524288
-node "$root/scripts/make-data-template.mjs" data.img ready/data.kwsparse.gz
-python3 -c 'import os, sys; os.rename("ready", sys.argv[1])' "$dest"
+docker run --rm --privileged -v "$root/docker:/d:ro" -v "$work:/img" undroid-kernel-build sh -c '
+	/d/android-tv-image.sh /img/system.img &&
+	mke2fs -q -F -t ext4 -b 4096 -O "^metadata_csum,^metadata_csum_seed,^orphan_file" -L data /img/data.img 524288'
+node "$root/scripts/make-data-template.mjs" "$work/data.img" "$work/data.kwsparse.gz"
+mv "$work/data.kwsparse.gz" "$run/$template"
+mv "$work/system.img" "$run/tv-system.img"

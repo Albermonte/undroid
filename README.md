@@ -63,7 +63,7 @@ When upgrading from Unkernel `b033dc7` or `8a09fc1`, move the old `run/kernel.wa
 
 To rebuild the Android kernel or images, follow the [build instructions](docker/README.md#build-the-android-kernel). The kernel patches are in `patches/kernel/` and `patches/unkernel/`.
 
-For the local Android TV experiment, see the [TV setup and smoke test](docs/android-tv.md).
+For the TV page at `/tv/`, see [Android TV](docs/android-tv.md).
 
 ## Agents
 

@@ -39,6 +39,11 @@ const server = createServer((req, res) => {
 		void serveFdroid(url.pathname, req.method, res);
 		return;
 	}
+	if (url.pathname === "/tv") {
+		res.writeHead(301, { ...headers, location: `/tv/${url.search}` });
+		res.end();
+		return;
+	}
 	let path = decodeURIComponent(url.pathname);
 	if (path.endsWith("/")) path += "index.html";
 	const file = normalize(join(root, path));

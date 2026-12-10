@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-// Run against the local TV server. Each run gets a fresh browser profile.
+// Run against the local server. Each run gets a fresh browser profile.
 import { chromium, expect } from "@playwright/test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { readHeader } from "../../web/agent/checkpoint-file.js";
 
-const url = new URL(process.env.UNDROID_BASE_URL || "http://127.0.0.1:8896");
+const url = new URL("/tv/", process.env.UNDROID_BASE_URL || "http://127.0.0.1:8788");
 url.search = "?net=0&data=idb";
 const output = ".build/android-tv";
 const home = "org.lineageos.tv.launcher/.MainActivity";
@@ -62,7 +62,7 @@ async function saveTemplate() {
 	expect(job.state, JSON.stringify(job.error)).toBe("done");
 	const checkpoint = new Blob([await readFile(await (await download).path())]);
 	const { meta, imageOffset } = await readHeader(checkpoint);
-	expect(meta.dataName).toBe("undroid-tv-local");
+	expect(meta.dataName).toBe("lineage23-tv-data");
 	expect(meta.size).toBe(2 * 1024 ** 3);
 	await writeFile(`${output}/home.kwsparse.gz`, new Uint8Array(await checkpoint.slice(imageOffset).arrayBuffer()));
 }

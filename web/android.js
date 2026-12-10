@@ -28,7 +28,7 @@ import { AgentError, createGate, createJobs, createQueue, createRegistry } from 
 import { ENABLED_KEY, agentToolsEnabled, callSummary, exposeWindow, registerWebMcp, webMcpAvailable } from "./agent/adapters.js";
 import { defineTools, VERSION } from "./agent/tools.js";
 import { capture } from "./agent/screenshot.js";
-import { peekPending, clearPending, runReset, isUntrusted, markUntrusted, clearUntrusted, checkWebView } from "./agent/lifecycle.js";
+import { peekPending, clearPending, runReset, isUntrusted, markUntrusted, clearUntrusted, checkWebView, scopedStorage } from "./agent/lifecycle.js";
 import { openStore } from "./agent/checkpoint-store.js";
 import { readHeader } from "./agent/checkpoint-file.js";
 import { createInstaller } from "./agent/install.js";
@@ -44,7 +44,7 @@ const servedLocally = ["localhost", "127.0.0.1", "[::1]"].includes(location.host
 async function testHookParam(name) {
 	const value = servedLocally ? q.get(name) : null;
 	if (!value) return "";
-	const on = await fetch("./test-hooks", { method: "HEAD" }).then((r) => r.status === 204, () => false);
+	const on = await fetch("/test-hooks", { method: "HEAD" }).then((r) => r.status === 204, () => false);
 	return on ? value : "";
 }
 const t0 = performance.now();
@@ -312,7 +312,7 @@ function wireApkInstall(installer) {
  * and installs it as com.android.webview.
  */
 async function downloadWebviewApk(onProgress) {
-	const m = await fetch("./img/webview.json", { cache: "no-cache" }).then((r) => {
+	const m = await fetch("/img/webview.json", { cache: "no-cache" }).then((r) => {
 		if (!r.ok) throw new Error(`webview.json: HTTP ${r.status}`);
 		return r.json();
 	});
@@ -321,7 +321,7 @@ async function downloadWebviewApk(onProgress) {
 	for (let off = 0; off < m.size; off += CHUNK) {
 		const end = Math.min(off + CHUNK, m.size) - 1;
 		onProgress?.(off, m.size);
-		const r = await fetch("./img/webview.img", { headers: { Range: `bytes=${off}-${end}` } });
+		const r = await fetch("/img/webview.img", { headers: { Range: `bytes=${off}-${end}` } });
 		if (!r.ok) throw new Error(`webview: HTTP ${r.status}`);
 		const piece = new Uint8Array(await r.arrayBuffer());
 		out.set(piece, off);
@@ -498,7 +498,7 @@ function attachWayland(vm, box, stage, kmsCanvas, onActive) {
 		const W = await import("./wland/client.mjs");
 		started = await W.createWland({
 			container: stage,
-			wasm: "./wland/wland.wasm",
+			wasm: "/wland/wland.wasm",
 			link: W.createStreamLink(linkIter),
 			buffers,
 			...(gpu ? { gpu } : {}),
@@ -567,11 +567,10 @@ function attachWayland(vm, box, stage, kmsCanvas, onActive) {
  * disk of an `earlier` version stays the visitor's /data: Android updates it
  * on boot, as after a system update, but it misses what the new template adds.
  */
-const PHONE_DATA = { name: "redroid16-data", version: "preboot-3", earlier: /** @type {string[]} */ ([]), template: "./data-redroid16-preboot-3.kwsparse.gz", size: 4 * 1024 ** 3 };
-const DATA = androidTv
-	? { name: "undroid-tv-local", version: "lineage-23.2-v1", earlier: [], template: "./tv/data.kwsparse.gz", size: 2 * 1024 ** 3 }
-	: PHONE_DATA;
-const localSystem = androidTv ? "tv/system.img" : "system.img";
+const PHONE_DATA = { name: "redroid16-data", version: "preboot-3", earlier: /** @type {string[]} */ ([]), template: "/data-redroid16-preboot-3.kwsparse.gz", size: 4 * 1024 ** 3 };
+const TV_DATA = { name: "lineage23-tv-data", version: "preboot-1", earlier: /** @type {string[]} */ ([]), template: "/data-lineage23-tv-preboot-1.kwsparse.gz", size: 2 * 1024 ** 3 };
+const DATA = androidTv ? TV_DATA : PHONE_DATA;
+const SYSTEM = androidTv ? "tv-system" : "system";
 
 async function fetchBytes(url) {
 	const res = await fetch(url);
@@ -645,11 +644,11 @@ const DISTRO = "/distros/alpine.erofs";
  */
 async function missingLocalFiles() {
 	const files = [
-		["./kernel.wasm", "run/kernel.wasm"],
-		["./base.cpio", "run/base.cpio"],
-		[`./${localSystem}`, `run/${localSystem}`],
-		["./vendor.img", "run/vendor.img"],
-		[DATA.template, `run/${DATA.template.replace(/^\.\//, "")}`],
+		["/kernel.wasm", "run/kernel.wasm"],
+		["/base.cpio", "run/base.cpio"],
+		[`/${SYSTEM}.img`, `run/${SYSTEM}.img`],
+		["/vendor.img", "run/vendor.img"],
+		[DATA.template, `run${DATA.template}`],
 		[DISTRO, `distros/${DISTRO.slice(DISTRO.lastIndexOf("/") + 1)}`],
 	];
 	const missing = [];
@@ -661,11 +660,11 @@ async function missingLocalFiles() {
 }
 
 async function imageUrls() {
-	const hosted = await fetch("./img/system.json", { cache: "no-cache" }).then((r) => r.ok).catch(() => false);
-	if (!hosted) return { system: `./${localSystem}`, vendor: "./vendor.img", distro: DISTRO, hosted: false };
+	const hosted = await fetch(`/img/${SYSTEM}.json`, { cache: "no-cache" }).then((r) => r.ok).catch(() => false);
+	if (!hosted) return { system: `/${SYSTEM}.img`, vendor: "/vendor.img", distro: DISTRO, hosted: false };
 	if (!("serviceWorker" in navigator))
 		throw new Error("This browser does not allow service workers here (a private window?), which the page needs to read Android's disk images.");
-	await navigator.serviceWorker.register("./sw.js", { scope: "./" });
+	await navigator.serviceWorker.register("/sw.js", { scope: "/" });
 	await navigator.serviceWorker.ready;
 	if (!navigator.serviceWorker.controller) {
 		// the first visit: the worker takes this page over as it activates
@@ -679,7 +678,7 @@ async function imageUrls() {
 		await new Promise(() => {});
 	}
 	log("disk images: pieces through the service worker");
-	return { system: "./img/system.img", vendor: "./img/vendor.img", distro: "./img/alpine.img", hosted: true };
+	return { system: `/img/${SYSTEM}.img`, vendor: "/img/vendor.img", distro: "/img/alpine.img", hosted: true };
 }
 
 /**
@@ -746,9 +745,10 @@ wireChoiceChip("chip-net", "net", guestNet(), NET_DEFAULT);
 wireChoiceChip("chip-px", "px", screenSize.exact ? "exact" : "scaled", PX_DEFAULT);
 
 let lockHeld = false, storageBackend = null, boundExec = null, boundVm = null, boundCapture = null, boundExport = null;
+const STORAGE_PREFIX = androidTv ? "tv:" : "";
 const local = (() => {
 	try {
-		return localStorage;
+		return androidTv ? scopedStorage(localStorage, STORAGE_PREFIX) : localStorage;
 	} catch {
 		return null;
 	}
@@ -792,7 +792,7 @@ wireAgentUpload();
 let storeOpening = null;
 const browserStorage = { opfsRoot: () => navigator.storage.getDirectory(), openDb: (name, version) => indexedDB.open(name, version) };
 const checkpointStore = () =>
-	(storeOpening ??= dataBackend().then((backend) => openStore(backend, browserStorage)).catch((e) => {
+	(storeOpening ??= dataBackend().then((backend) => openStore(backend, browserStorage, androidTv ? "-tv" : "")).catch((e) => {
 		storeOpening = null;
 		throw e;
 	}));
@@ -973,7 +973,7 @@ function wireAgentChip() {
 		});
 	}
 	addEventListener("storage", (e) => {
-		if (e.key !== ENABLED_KEY && e.key !== null) return;
+		if (e.key !== STORAGE_PREFIX + ENABLED_KEY && e.key !== null) return;
 		agentOn = agentToolsEnabled(local, phoneMode);
 		show();
 		syncWebMcp();
@@ -1184,8 +1184,8 @@ async function main() {
 	ui.stage("Loading Linux kernel…", 8);
 	const keyboard = createKeyboard();
 	const vm = await createKernel({
-		kernel: "./kernel.wasm",
-		initrd: "./base.cpio",
+		kernel: "/kernel.wasm",
+		initrd: "/base.cpio",
 		cmdline: CMDLINE,
 		// Keep address randomization enabled for installed Android apps.
 		aslr: true,
