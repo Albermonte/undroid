@@ -71,7 +71,8 @@ test("a sound file Android decodes plays in the page", async ({ page }) => {
 	const heard = () => seen.some((s) => s.playing && s.output === "running" && s.queuedS > 0);
 	const ogg = "/product/media/audio/notifications/Adara.ogg";
 	try {
-		expect((await sh(`am start -W -a android.intent.action.VIEW -d file://${ogg} -t audio/ogg`)).exitCode).toBe(0);
+		const started = await sh(`am start -W -a android.intent.action.VIEW -d file://${ogg} -t audio/ogg`);
+		expect(started.exitCode, `${started.stdout}${started.stderr}`).toBe(0);
 		await expect.poll(heard, { message: "Android decodes the OGG and plays it", timeout: 20_000, intervals: [100] }).toBe(true);
 	} finally {
 		watching = false;
