@@ -22,6 +22,7 @@ import {
 	classpathEnv,
 	NOINIT_MARK,
 	TIMEOUT_MARK,
+	userReady,
 } from "../../web/agent/guest.js";
 
 function classpathWords(text) {
@@ -65,6 +66,22 @@ test("inAndroid builds the script the plan describes", () => {
 	assert.ok(!script.includes("/system/bin/timeout"));
 	execFileSync("sh", ["-n", "-c", script]);
 	execFileSync("sh", ["-n", "-c", inAndroid(`echo 'a' "$B" | grep -c x; exit 4`, { timeoutS: 5, maxBytes: 10 })]);
+});
+
+function userReadyWhen(state, credential) {
+	const fakeCmd = `cmd() { case "$1" in activity) [ -n "$STATE" ] && echo "$STATE" || echo "Can't find service: activity" >&2 ;; lock_settings) case "$CREDENTIAL" in none) return 0 ;; pin) echo "User has a lock credential, but old credential was not provided" >&2; return 255 ;; *) echo "Error while executing command: verify" >&2; return 255 ;; esac ;; esac; }`;
+	const script = `${fakeCmd}; if ${userReady("cmd")}; then echo ready; else echo waiting; fi`;
+	return execFileSync("sh", ["-c", script], { encoding: "utf8", env: { ...process.env, STATE: state, CREDENTIAL: credential } }).trim();
+}
+
+test("userReady waits for user 0 to unlock unless a lock screen credential holds it locked", () => {
+	assert.equal(userReadyWhen("RUNNING_UNLOCKED", "none"), "ready");
+	assert.equal(userReadyWhen("RUNNING_LOCKED", "pin"), "ready");
+	assert.equal(userReadyWhen("RUNNING_LOCKED", "none"), "waiting");
+	assert.equal(userReadyWhen("RUNNING_LOCKED", "error"), "waiting");
+	assert.equal(userReadyWhen("RUNNING_UNLOCKING", "none"), "waiting");
+	assert.equal(userReadyWhen("BOOTING", "pin"), "waiting");
+	assert.equal(userReadyWhen("", "none"), "waiting");
 });
 
 test("ANDROID_ENV has init.environ.rc's exports", () => {

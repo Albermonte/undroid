@@ -24,6 +24,7 @@ import { fetchGuestFiles } from "./guest-files.js";
 import { syncWhenHidden } from "./disk-sync.js";
 import { isolationFailure, keepStorage, supportFailure, webgl2Renderer } from "./support.js";
 import { createReadiness } from "./agent/readiness.js";
+import { userReady } from "./agent/guest.js";
 import { AgentError, createGate, createJobs, createQueue, createRegistry } from "./agent/core.js";
 import { ENABLED_KEY, agentToolsEnabled, callSummary, exposeWindow, registerWebMcp, webMcpAvailable } from "./agent/adapters.js";
 import { defineTools, VERSION } from "./agent/tools.js";
@@ -1278,16 +1279,24 @@ async function main() {
 	}
 	log("scripts in the guest; starting Android's init");
 	ui.stage("Loading Android system files…", 20, 92);
-	// Ready: Android says its boot completed (then a moment for the launcher to draw).
+	// Ready: Android says its boot completed and user 0 is unlocked, or waits at the lock
+	// screen for its PIN (then a moment for the launcher to draw).
 	// One probe at a time. The old 2s poll started a new shell even when the last
 	// getprop was still running, and the page logged nothing until this flipped.
+	// timeout runs inside Android: outside, it kills only nsenter, and the command
+	// nsenter -p forked keeps the probe's output open. system_server holds a copy of
+	// cmd's output while its handler runs, so the whole probe has a deadline too.
 	const PROBE_SECONDS = 15;
+	const PROBE_LIMIT_MS = 60_000;
+	const READY_LINE = "ANDROID_READY";
 	const probeCmd = "IPID=$(ps -o pid,args | awk '$2 == \"/system/bin/init\" && $3 == \"second_stage\" {print $1; exit}'); " +
 		"if [ -z \"$IPID\" ]; then echo NOINIT; exit 0; fi; " +
-		"P=\"timeout 8 nsenter -t $IPID -m -p -u -r -w /system/bin/getprop\"; " +
-		`end=$(($(cut -d. -f1 /proc/uptime) + ${PROBE_SECONDS})); ` +
-		`while [ "$(cut -d. -f1 /proc/uptime)" -lt "$end" ] && [ "$($P sys.boot_completed)" != 1 ]; do sleep 1; done; ` +
-		"$P | grep -E '^\\[(sys\\.boot_completed|init\\.svc\\.(zygote|system_server|surfaceflinger|bootanim))\\]:'";
+		"T=\"nsenter -t $IPID -m -p -u -r -w /system/bin/timeout 8\"; P=\"$T /system/bin/getprop\"; C=\"$T /system/bin/cmd\"; " +
+		`ready() { [ "$($P sys.boot_completed)" = 1 ] && ${userReady("$C")}; }; ` +
+		`end=$(($(cut -d. -f1 /proc/uptime) + ${PROBE_SECONDS})); R=; ` +
+		`while [ "$(cut -d. -f1 /proc/uptime)" -lt "$end" ]; do if ready; then R=1; break; fi; sleep 1; done; ` +
+		"$P | grep -E '^\\[(sys\\.boot_completed|init\\.svc\\.(zygote|system_server|surfaceflinger|bootanim))\\]:'; " +
+		`U=$($C activity get-started-user-state 0 2> /dev/null); if [ -n "$U" ]; then echo "user0=$U"; fi; if [ -n "$R" ]; then echo ${READY_LINE}; fi`;
 	const screenProbeCmd = "IPID=$(ps -o pid,args | awk '$2 == \"/system/bin/init\" && $3 == \"second_stage\" {print $1; exit}'); " +
 		"W=\"timeout 8 nsenter -t $IPID -m -p -u -r -w /system/bin/cmd window\"; $W size; $W density";
 	const reportReady = (props) => {
@@ -1340,7 +1349,7 @@ async function main() {
 		if (!watching()) return;
 		let text;
 		try {
-			const r = await exec(probeCmd, { timeout: 20_000 });
+			const r = await exec(probeCmd, { timeout: 20_000, signal: AbortSignal.timeout(PROBE_LIMIT_MS) });
 			text = String(r?.stdout || "");
 		} catch (e) {
 			log(`boot: probe failed (${e?.message || e}); ${fmtStats()}`);
@@ -1353,7 +1362,8 @@ async function main() {
 			if (m) props[m[1]] = m[2];
 		}
 		const svc = (n) => props[`init.svc.${n}`] || "down";
-		if (props["sys.boot_completed"] === "1") {
+		const user0 = /^user0=(.+)$/m.exec(text)?.[1] || "down";
+		if (text.split("\n").includes(READY_LINE)) {
 			log("Android is ready (boot completed)");
 			if (!(await beforeFirstReady(exec, backend))) return;
 			readiness.markReady(boot);
@@ -1385,7 +1395,7 @@ async function main() {
 		else {
 			if (svc("system_server") === "running") ui.detail("Opening Android home screen…");
 			else if (!noinit) ui.detail("Starting Android services…");
-			log(`boot: ${noinit ? "init not up yet" : `zygote=${svc("zygote")} system_server=${svc("system_server")} surfaceflinger=${svc("surfaceflinger")} bootanim=${svc("bootanim")}`}; ${fmtStats()}`);
+			log(`boot: ${noinit ? "init not up yet" : `zygote=${svc("zygote")} system_server=${svc("system_server")} surfaceflinger=${svc("surfaceflinger")} bootanim=${svc("bootanim")} user0=${user0}`}; ${fmtStats()}`);
 		}
 		if (watching()) setTimeout(watchBoot, noinit ? 2_000 : text.trim() ? 0 : 10_000);
 	};

@@ -20,6 +20,15 @@ const FIND_INIT = `IPID=$(ps -o pid,args | awk '$2 == "/system/bin/init" && $3 =
 
 export const CLASSPATH_FILE = "/android/data/system/environ/classpath";
 
+// lock_settings verify without --old refuses a user that has a PIN, pattern or password with this
+// message (its exit code, 255, also covers errors); that user stays RUNNING_LOCKED until a person
+// types the credential at the lock screen.
+const HAS_CREDENTIAL = "User has a lock credential";
+
+export function userReady(cmd) {
+	return `{ U=$(${cmd} activity get-started-user-state 0 2> /dev/null); [ "$U" = RUNNING_UNLOCKED ] || { [ "$U" = RUNNING_LOCKED ] && case "$(${cmd} lock_settings verify --user 0 2>&1)" in *"${HAS_CREDENTIAL}"*) ;; *) false ;; esac; }; }`;
+}
+
 export function classpathEnv(file) {
 	const f = sq(file);
 	return `$([ -f ${f} ] && [ ! -L ${f} ] && awk '$1 == "export" && NF == 3 && $2 ~ "^[A-Z0-9_]*(CLASSPATH|_JARS)$" && $3 ~ "^[A-Za-z0-9_.+:/-]+$" {print $2 "=" $3}' ${f} 2>/dev/null)`;

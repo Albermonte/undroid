@@ -303,12 +303,12 @@ function restartExec(polls) {
 	let firstPid = null;
 	const exec = async (cmd) => {
 		commands.push(cmd);
-		if (firstPid && cmd.includes("pidof system_server") && !cmd.includes("boot_completed")) {
+		if (firstPid && cmd.includes("pidof system_server") && !cmd.includes("get-started-user-state")) {
 			const held = firstPid;
 			firstPid = null;
 			return held;
 		}
-		if (cmd.includes("boot_completed")) return { exitCode: 0, signal: null, stdout: polls.shift() ?? "", stderr: "" };
+		if (cmd.includes("get-started-user-state")) return { exitCode: 0, signal: null, stdout: polls.shift() ?? "", stderr: "" };
 		if (cmd.includes("pidof system_server")) return { exitCode: 0, signal: null, stdout: "100\n", stderr: "" };
 		return { exitCode: 0, signal: null, stdout: "", stderr: "" };
 	};
@@ -322,7 +322,7 @@ function restartExec(polls) {
 }
 
 test("restart_android restarts zygote and waits for a new system_server", async () => {
-	const fake = restartExec(["100|1|ok\n", "|0|\n", "200|0|ok\n", "200|1|ok\n"]);
+	const fake = restartExec(["100|ready\n", "|\n", "200|\n", "200|ready\n"]);
 	const { registry, readiness, ui, jobs } = setup({ exec: fake.exec });
 	const before = readiness.bootId;
 	const { jobId } = await registry.call("restart_android", {});
@@ -334,8 +334,17 @@ test("restart_android restarts zygote and waits for a new system_server", async 
 	assert.deepEqual(ui, [["restarting", "Restarting Android…"], ["ready"]]);
 });
 
+test("restart_android stays restarting until user 0 is ready on the new system_server", async () => {
+	const fake = restartExec(["200|\n", "200|\n", "200|ready\n"]);
+	const { registry, readiness, jobs } = setup({ exec: fake.exec });
+	const { jobId } = await registry.call("restart_android", {});
+	assert.equal((await jobs.wait(jobId, 25)).state, "done");
+	assert.equal(fake.commands.filter((c) => c.includes("get-started-user-state")).length, 3);
+	assert.equal(readiness.phase, "ready");
+});
+
 test("a second restart_android while one runs gets BUSY", async () => {
-	const fake = restartExec(["200|1|ok\n"]);
+	const fake = restartExec(["200|ready\n"]);
 	const held = deferred();
 	fake.holdFirstPid(held.promise);
 	const { registry, jobs } = setup({ exec: fake.exec });
@@ -360,7 +369,7 @@ test("a second restart_android while one runs gets BUSY", async () => {
 });
 
 test("a restart_android refused by a closed gate does not block the next one", async () => {
-	const fake = restartExec(["200|1|ok\n"]);
+	const fake = restartExec(["200|ready\n"]);
 	const { registry, gate, jobs } = setup({ exec: fake.exec });
 	const prepare = deferred();
 	const held = restartPage({ gate, sync: async () => true, needSync: true, prepare: () => prepare.promise, reload: () => {}, defer: () => {} });

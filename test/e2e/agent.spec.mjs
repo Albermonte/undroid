@@ -5,6 +5,7 @@ import { readHeader, encodeHeader } from "../../web/agent/checkpoint-file.js";
 import { STARTING, haveImages, images, readyTest, status, waitReady, watchErrors } from "./android-fixture.mjs";
 
 const shell = (page, args) => page.evaluate((a) => /** @type {any} */ (window).undroid.shell(a), args);
+const USER_0_STATE = "cmd activity get-started-user-state 0";
 const shellError = (page, args) =>
 	page.evaluate(
 		(a) => /** @type {any} */ (window).undroid.shell(a).then(() => "resolved", (e) => String(e.message)),
@@ -20,6 +21,7 @@ async function seconds(fn) {
 readyTest("agent tools: status before boot and shell after", async ({ page, phone }) => {
 	test.setTimeout(600_000);
 	expect(STARTING).toContain(phone.startPhase);
+	expect((await shell(page, { cmd: USER_0_STATE })).stdout.trim()).toBe("RUNNING_UNLOCKED");
 
 	const sdk = await shell(page, { cmd: "getprop ro.build.version.sdk" });
 	expect(sdk.exitCode).toBe(0);
@@ -220,6 +222,7 @@ test("restart_android comes back ready with a new boot id", async ({ page }) => 
 	const after = await status(page);
 	expect(after.phase).toBe("ready");
 	expect(after.bootId).not.toBe(before.bootId);
+	expect((await shell(page, { cmd: USER_0_STATE })).stdout.trim()).toBe("RUNNING_UNLOCKED");
 	const trace = (await shell(page, { cmd: `cat ${probe}` })).stdout.trim().split("\n");
 	const dropped = trace.some((line) => line.split(" ")[1] !== "1");
 	console.log(`spike 5: restart took ${((Date.now() - started) / 1000).toFixed(1)} s; sys.boot_completed dropped: ${dropped}`);
@@ -237,6 +240,16 @@ test("reboot reloads and boots again with the data kept", async ({ page }) => {
 	const after = await reloadedBy(page, "reboot");
 	expect(after.bootId).not.toBe(before.bootId);
 	expect((await shell(page, { cmd: "cat /data/local/tmp/undroid-keep" })).stdout.trim()).toBe("kept");
+});
+
+test("a phone with a lock screen PIN boots to ready at its lock screen", async ({ page }) => {
+	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+	test.setTimeout(900_000);
+	await page.goto("/");
+	await waitReady(page);
+	expect((await shell(page, { cmd: "cmd lock_settings set-pin 1234" })).exitCode).toBe(0);
+	await reloadedBy(page, "reboot");
+	expect((await shell(page, { cmd: USER_0_STATE })).stdout.trim()).toBe("RUNNING_LOCKED");
 });
 
 test("factory_reset erases the phone's data", async ({ page }) => {
