@@ -118,14 +118,14 @@ function idbBackend(db) {
 	};
 }
 
-async function openIdb(openDb) {
-	const req = openDb(DB, 1);
+async function openIdb(openDb, name) {
+	const req = openDb(name, 1);
 	req.onupgradeneeded = () => req.result.createObjectStore(FILES);
 	return request(req);
 }
 
-export async function openStore(backend, { opfsRoot, openDb }) {
-	const raw = backend === "opfs" ? opfsBackend(await (await opfsRoot()).getDirectoryHandle(DIR, { create: true })) : idbBackend(await openIdb(openDb));
+export async function openStore(backend, { opfsRoot, openDb }, space = "") {
+	const raw = backend === "opfs" ? opfsBackend(await (await opfsRoot()).getDirectoryHandle(DIR + space, { create: true })) : idbBackend(await openIdb(openDb, DB + space));
 	const run = inOrder();
 	return {
 		list: () => run(async () => (await raw.list()).sort(newestFirst)),

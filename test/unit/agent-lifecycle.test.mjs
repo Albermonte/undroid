@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { AgentError, createGate, createJobs, createQueue, createRegistry } from "../../web/agent/core.js";
 import { createReadiness } from "../../web/agent/readiness.js";
 import { defineTools } from "../../web/agent/tools.js";
-import { pendingKey, setPending, peekPending, clearPending, runReset, restartPage, checkWebView, UNTRUSTED_KEY, markUntrusted, clearUntrusted, isUntrusted } from "../../web/agent/lifecycle.js";
+import { pendingKey, setPending, peekPending, clearPending, runReset, restartPage, checkWebView, UNTRUSTED_KEY, markUntrusted, clearUntrusted, isUntrusted, scopedStorage } from "../../web/agent/lifecycle.js";
 
 const is = (code) => (e) => e instanceof AgentError && e.code === code;
 const flush = () => new Promise((r) => setImmediate(r));
@@ -59,6 +59,17 @@ test("pending marker round-trips and a malformed one is dropped", () => {
 		assert.equal(peekPending(s, "opfs"), null, bad);
 		assert.equal(s.getItem(pendingKey("opfs")), null, bad);
 	}
+});
+
+test("the TV's pending reset and trust marks leave the phone's alone", () => {
+	const s = memoryStorage();
+	const tv = scopedStorage(/** @type {any} */ (s), "tv:");
+	setPending(tv, { kind: "reset", backend: "opfs" });
+	markUntrusted(tv, "opfs");
+	assert.equal(peekPending(s, "opfs"), null);
+	assert.equal(isUntrusted(s, "opfs"), false);
+	assert.deepEqual(peekPending(tv, "opfs"), { kind: "reset", backend: "opfs" });
+	assert.equal(isUntrusted(tv, "opfs"), true);
 });
 
 test("the marker survives until cleared", () => {

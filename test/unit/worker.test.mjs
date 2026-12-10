@@ -292,3 +292,12 @@ test("page: moves other hosts to CANONICAL_ORIGIN, but not localhost", async () 
 	assert.equal(res.headers.get("location"), `${SITE}/?cpus=2`);
 	assert.equal((await worker.fetch(new Request("http://localhost:8787/"), env())).status, 200);
 });
+
+test("page: the TV page gets the page's CSP and relay token, and its own canonical address", async () => {
+	const { worker } = await load();
+	const res = await worker.fetch(new Request(`${SITE}/tv/`, { headers: { "CF-Connecting-IP": IP } }), env());
+	assert.ok(res.headers.get("content-security-policy")?.includes("'nonce-"));
+	assert.ok(res.headers.getSetCookie().some((c) => c.startsWith("wisp=")));
+	const moved = await worker.fetch(new Request("https://www.undroid.test/tv/?net=0"), env());
+	assert.equal(moved.headers.get("location"), `${SITE}/tv/?net=0`);
+});

@@ -98,11 +98,15 @@ test("fetchImages refuses to replace a local file that differs from its pin", as
 	assert.deepEqual(readFileSync(join(dir, "system.img")), local);
 });
 
-test("siteInputs names the /data template the page asks for", () => {
-	const inputs = siteInputs(`const DATA = { name: "d", template: "./data-x-preboot-9.kwsparse.gz", size: 1 };`);
+test("siteInputs names the phone's and the TV's /data templates the page asks for", () => {
+	const inputs = siteInputs([
+		`const PHONE_DATA = { name: "d", earlier: /** @type {string[]} */ ([]), template: "/data-x-preboot-9.kwsparse.gz", size: 1 };`,
+		`const TV_DATA = { name: "t", earlier: /** @type {string[]} */ ([]), template: "/data-tv-preboot-2.kwsparse.gz", size: 1 };`,
+	].join("\n"));
 	assert.equal(inputs.template, "data-x-preboot-9.kwsparse.gz");
 	assert.deepEqual(inputs.required, ["kernel.wasm", "base.cpio", "data-x-preboot-9.kwsparse.gz", "system.img", "vendor.img"]);
 	assert.deepEqual(inputs.optional, ["webview.apk"]);
+	assert.deepEqual(inputs.tv, ["tv-system.img", "data-tv-preboot-2.kwsparse.gz"]);
 });
 
 test("fetchImages: two concurrent fetches of one image both succeed", async (t) => {

@@ -171,6 +171,14 @@ test("launch resolves the launcher activity then starts it", async () => {
 	assert.ok(commands[1].cmd.includes("am start -W -n"));
 });
 
+test("launch falls back to a TV app's leanback launcher activity", async () => {
+	const { registry, commands } = setup({
+		results: [{ stdout: "No activity found\n" }, { stdout: "com.tv/.Main\n" }, { stdout: "TotalTime: 9\n" }],
+	});
+	assert.deepEqual(await registry.call("launch", { pkg: "com.tv" }), { component: "com.tv/.Main", totalTimeMs: 9 });
+	assert.ok(commands[1].cmd.includes("-c android.intent.category.LEANBACK_LAUNCHER"));
+});
+
 test("launch with an activity skips the resolve and refuses an app without one", async () => {
 	const named = setup({ results: [{ stdout: "TotalTime: 5\n" }] });
 	assert.deepEqual(await named.registry.call("launch", { pkg: "com.a", activity: ".Main" }), {

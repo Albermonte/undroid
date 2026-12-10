@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { screenChoice, screenQuery, screenGroups, presetLabel, SCREEN_DEFAULT } from "./screen.js";
 
+const androidTv = document.documentElement.hasAttribute("data-android-tv");
 const q = new URLSearchParams(location.search);
-const choice = screenChoice(q);
+const choice = screenChoice(q, androidTv);
 const canonical = new URL(location.href);
 for (const [param, value] of Object.entries(screenQuery(choice))) {
 	if (value === q.get(param)) continue;
@@ -15,6 +16,7 @@ document.documentElement.style.setProperty("--screen-h", String(choice.height));
 
 const pick = /** @type {HTMLSelectElement | null} */ (document.getElementById("screen-pick"));
 if (pick) {
+	pick.disabled = androidTv;
 	if (choice.custom) pick.append(new Option("Custom", "custom"));
 	for (const { group, ids } of screenGroups()) {
 		const optgroup = document.createElement("optgroup");

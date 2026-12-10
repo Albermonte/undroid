@@ -9,6 +9,19 @@ const PREPARE_LIMIT_MS = 60_000;
 
 export const pendingKey = (backend) => `undroid:pending:${backend}`;
 export const UNTRUSTED_KEY = "undroid:untrusted-data";
+
+/**
+ * @param {Storage} storage
+ * @param {string} prefix
+ * @returns {Pick<Storage, "getItem" | "setItem" | "removeItem">}
+ */
+export function scopedStorage(storage, prefix) {
+	return {
+		getItem: (key) => storage.getItem(prefix + key),
+		setItem: (key, value) => storage.setItem(prefix + key, value),
+		removeItem: (key) => storage.removeItem(prefix + key),
+	};
+}
 const WEBVIEW = "com.android.webview";
 
 function isPending(op, backend) {
