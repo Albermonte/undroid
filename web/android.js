@@ -24,11 +24,12 @@ import { fetchGuestFiles } from "./guest-files.js";
 import { syncWhenHidden } from "./disk-sync.js";
 import { isolationFailure, keepStorage, supportFailure, webgl2Renderer } from "./support.js";
 import { createReadiness } from "./agent/readiness.js";
+import { userReady } from "./agent/guest.js";
 import { AgentError, createGate, createJobs, createQueue, createRegistry } from "./agent/core.js";
 import { ENABLED_KEY, agentToolsEnabled, callSummary, exposeWindow, registerWebMcp, webMcpAvailable } from "./agent/adapters.js";
 import { defineTools, VERSION } from "./agent/tools.js";
 import { capture } from "./agent/screenshot.js";
-import { peekPending, clearPending, runReset, isUntrusted, markUntrusted, clearUntrusted, checkWebView } from "./agent/lifecycle.js";
+import { peekPending, clearPending, runReset, isUntrusted, markUntrusted, clearUntrusted, checkWebView, scopedStorage } from "./agent/lifecycle.js";
 import { openStore } from "./agent/checkpoint-store.js";
 import { readHeader } from "./agent/checkpoint-file.js";
 import { createInstaller } from "./agent/install.js";
@@ -43,13 +44,14 @@ import { createComputerLink } from "./computer/link.js";
 import { localNetworkPermission, mountComputerUi } from "./computer/ui.js";
 import { beforeCutoff, cachedPieces, callOutcome, createPhaseClock, createRelayWatch, createToolTally, createTracker, healthProps, imageCacheProps, probeGpuClass, sendWithin } from "./session-facts.js";
 
+const androidTv = document.documentElement.hasAttribute("data-android-tv");
 const q = new URLSearchParams(location.search);
-const screenSize = screenChoice(q);
+const screenSize = screenChoice(q, androidTv);
 const servedLocally = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 async function testHookParam(name) {
 	const value = servedLocally ? q.get(name) : null;
 	if (!value) return "";
-	const on = await fetch("./test-hooks", { method: "HEAD" }).then((r) => r.status === 204, () => false);
+	const on = await fetch("/test-hooks", { method: "HEAD" }).then((r) => r.status === 204, () => false);
 	return on ? value : "";
 }
 const t0 = performance.now();
@@ -166,7 +168,10 @@ const SCRIPTS = ["android-chroot.sh", "android-init.sh", "android-boot.sh", "and
 	"install-webview.apk.gz", "audio.primary.undroid.so.gz"];
 // kwinput.touch=1: the tablet is a touchscreen (BTN_TOUCH, INPUT_PROP_DIRECT)
 const CMDLINE = "console=hvc0 rdinit=/init kw.user=root printk.devkmsg=on log_buf_len=16M " +
-	"selinux_permissive kwinput.touch=1";
+	"selinux_permissive kwinput.touch=1" + (androidTv ?
+	" androidboot.hardware=redroid androidboot.use_memfd=1 androidboot.redroid_gpu_mode=host" +
+	" androidboot.redroid_width=1280 androidboot.redroid_height=720 androidboot.redroid_dpi=160" +
+	" androidboot.use_redroid_stream=1 androidboot.redroid_gpu_node=/dev/dri/card0" : "");
 
 // Esc is Android's Back key (Generic.kl: 158); Android draws its own
 // navigation bar
@@ -212,7 +217,7 @@ function wireInput(vm, canvas, keyboard) {
 	document.addEventListener("visibilitychange", () => {
 		if (document.hidden) touch.lift();
 	});
-	const keys = { Escape: KEY_BACK };
+	const keys = androidTv ? { Escape: KEY_BACK, Home: 172 } : { Escape: KEY_BACK };
 	const devtoolsKeys = ["KeyI", "KeyJ", "KeyC", "KeyK"];
 	const browserShortcut = (e) => e.metaKey || e.code === "F12" || (e.ctrlKey && e.shiftKey && devtoolsKeys.includes(e.code));
 	const held = new Set();
@@ -314,7 +319,7 @@ function wireApkInstall(installer) {
  * and installs it as com.android.webview.
  */
 async function downloadWebviewApk(onProgress) {
-	const m = await fetch("./img/webview.json", { cache: "no-cache" }).then((r) => {
+	const m = await fetch("/img/webview.json", { cache: "no-cache" }).then((r) => {
 		if (!r.ok) throw new Error(`webview.json: HTTP ${r.status}`);
 		return r.json();
 	});
@@ -323,7 +328,7 @@ async function downloadWebviewApk(onProgress) {
 	for (let off = 0; off < m.size; off += CHUNK) {
 		const end = Math.min(off + CHUNK, m.size) - 1;
 		onProgress?.(off, m.size);
-		const r = await fetch("./img/webview.img", { headers: { Range: `bytes=${off}-${end}` } });
+		const r = await fetch("/img/webview.img", { headers: { Range: `bytes=${off}-${end}` } });
 		if (!r.ok) throw new Error(`webview: HTTP ${r.status}`);
 		const piece = new Uint8Array(await r.arrayBuffer());
 		out.set(piece, off);
@@ -500,7 +505,7 @@ function attachWayland(vm, box, stage, kmsCanvas, onActive) {
 		const W = await import("./wland/client.mjs");
 		started = await W.createWland({
 			container: stage,
-			wasm: "./wland/wland.wasm",
+			wasm: "/wland/wland.wasm",
 			link: W.createStreamLink(linkIter),
 			buffers,
 			...(gpu ? { gpu } : {}),
@@ -569,7 +574,11 @@ function attachWayland(vm, box, stage, kmsCanvas, onActive) {
  * disk of an `earlier` version stays the visitor's /data: Android updates it
  * on boot, as after a system update, but it misses what the new template adds.
  */
-const DATA = { name: "redroid16-data", version: "preboot-3", earlier: /** @type {string[]} */ ([]), template: "./data-redroid16-preboot-3.kwsparse.gz", size: 4 * 1024 ** 3 };
+const PHONE_DATA = { name: "redroid16-data", version: "preboot-3", earlier: /** @type {string[]} */ ([]), template: "/data-redroid16-preboot-3.kwsparse.gz", size: 4 * 1024 ** 3 };
+const TV_DATA = { name: "lineage23-tv-data", version: "preboot-1", earlier: /** @type {string[]} */ ([]), template: "/data-lineage23-tv-preboot-1.kwsparse.gz", size: 2 * 1024 ** 3 };
+const DATA = androidTv ? TV_DATA : PHONE_DATA;
+const SYSTEM = androidTv ? "tv-system" : "system";
+
 async function fetchBytes(url) {
 	const res = await fetch(url);
 	if (!res.ok) throw new Error(`/data template: ${url}: HTTP ${res.status}`);
@@ -642,11 +651,11 @@ const DISTRO = "/distros/alpine.erofs";
  */
 async function missingLocalFiles() {
 	const files = [
-		["./kernel.wasm", "run/kernel.wasm"],
-		["./base.cpio", "run/base.cpio"],
-		["./system.img", "run/system.img"],
-		["./vendor.img", "run/vendor.img"],
-		[DATA.template, `run/${DATA.template.replace(/^\.\//, "")}`],
+		["/kernel.wasm", "run/kernel.wasm"],
+		["/base.cpio", "run/base.cpio"],
+		[`/${SYSTEM}.img`, `run/${SYSTEM}.img`],
+		["/vendor.img", "run/vendor.img"],
+		[DATA.template, `run${DATA.template}`],
 		[DISTRO, `distros/${DISTRO.slice(DISTRO.lastIndexOf("/") + 1)}`],
 	];
 	const missing = [];
@@ -658,11 +667,11 @@ async function missingLocalFiles() {
 }
 
 async function imageUrls() {
-	const hosted = await fetch("./img/system.json", { cache: "no-cache" }).then((r) => r.ok).catch(() => false);
-	if (!hosted) return { system: "./system.img", vendor: "./vendor.img", distro: DISTRO, hosted: false };
+	const hosted = await fetch(`/img/${SYSTEM}.json`, { cache: "no-cache" }).then((r) => r.ok).catch(() => false);
+	if (!hosted) return { system: `/${SYSTEM}.img`, vendor: "/vendor.img", distro: DISTRO, hosted: false };
 	if (!("serviceWorker" in navigator))
 		throw new Error("This browser does not allow service workers here (a private window?), which the page needs to read Android's disk images.");
-	await navigator.serviceWorker.register("./sw.js", { scope: "./" });
+	await navigator.serviceWorker.register("/sw.js", { scope: "/" });
 	await navigator.serviceWorker.ready;
 	if (!navigator.serviceWorker.controller) {
 		// the first visit: the worker takes this page over as it activates
@@ -676,7 +685,7 @@ async function imageUrls() {
 		await new Promise(() => {});
 	}
 	log("disk images: pieces through the service worker");
-	return { system: "./img/system.img", vendor: "./img/vendor.img", distro: "./img/alpine.img", hosted: true };
+	return { system: `/img/${SYSTEM}.img`, vendor: "/img/vendor.img", distro: "/img/alpine.img", hosted: true };
 }
 
 /**
@@ -704,7 +713,7 @@ async function lockData() {
 }
 
 /** Query chips: the selected half reloads with that param (omitted when it is the default). */
-const CPU_DEFAULT = 4, MEM_DEFAULT = 2048, NET_DEFAULT = "1";
+const CPU_DEFAULT = 4, MEM_DEFAULT = 2048, NET_DEFAULT = androidTv ? "0" : "1";
 function guestCpus() {
 	const n = Number(q.get("cpus"));
 	return Number.isFinite(n) && n > 0 ? n : CPU_DEFAULT;
@@ -714,7 +723,8 @@ function guestMem() {
 	return Number.isFinite(n) && n > 0 ? n : MEM_DEFAULT;
 }
 function guestNet() {
-	return q.get("net") === "0" ? "0" : NET_DEFAULT;
+	const net = q.get("net");
+	return net === "0" || net === "1" ? net : NET_DEFAULT;
 }
 function wireChoiceChip(id, param, current, fallback) {
 	const el = document.getElementById(id);
@@ -742,9 +752,10 @@ wireChoiceChip("chip-net", "net", guestNet(), NET_DEFAULT);
 wireChoiceChip("chip-px", "px", screenSize.exact ? "exact" : "scaled", PX_DEFAULT);
 
 let lockHeld = false, storageBackend = null, boundExec = null, boundVm = null, boundCapture = null, boundExport = null;
+const STORAGE_PREFIX = androidTv ? "tv:" : "";
 const local = (() => {
 	try {
-		return localStorage;
+		return androidTv ? scopedStorage(localStorage, STORAGE_PREFIX) : localStorage;
 	} catch {
 		return null;
 	}
@@ -788,7 +799,7 @@ wireAgentUpload();
 let storeOpening = null;
 const browserStorage = { opfsRoot: () => navigator.storage.getDirectory(), openDb: (name, version) => indexedDB.open(name, version) };
 const checkpointStore = () =>
-	(storeOpening ??= dataBackend().then((backend) => openStore(backend, browserStorage)).catch((e) => {
+	(storeOpening ??= dataBackend().then((backend) => openStore(backend, browserStorage, androidTv ? "-tv" : "")).catch((e) => {
 		storeOpening = null;
 		throw e;
 	}));
@@ -1027,7 +1038,7 @@ function wireAgentChip() {
 		});
 	}
 	addEventListener("storage", (e) => {
-		if (e.key !== ENABLED_KEY && e.key !== null) return;
+		if (e.key !== STORAGE_PREFIX + ENABLED_KEY && e.key !== null) return;
 		agentOn = agentToolsEnabled(local, phoneMode);
 		show();
 		syncWebMcp();
@@ -1148,7 +1159,7 @@ async function main() {
 	log(`webgl2: ${renderer}`);
 	const piecesAtStart = beforeCutoff(cachedPieces(() => globalThis.caches));
 	ui.stage("Locating Android images…", 2);
-	const useWayland = q.get("wayland") !== "0";
+	const useWayland = !androidTv && q.get("wayland") !== "0";
 	log(`isolated=${crossOriginIsolated} cpus=${cpus} mem=${mem}MiB net=${guestNet() === "1" ? "on" : "off"} screen=${screenSize.width}x${screenSize.height}@${screenSize.dpi} wayland=${useWayland}`);
 	const abs = (p) => new URL(p, location.href).href;
 	const img = await imageUrls();
@@ -1238,8 +1249,8 @@ async function main() {
 	ui.stage("Loading Linux kernel…", 8);
 	const keyboard = createKeyboard();
 	const vm = await createKernel({
-		kernel: "./kernel.wasm",
-		initrd: "./base.cpio",
+		kernel: "/kernel.wasm",
+		initrd: "/base.cpio",
 		cmdline: CMDLINE,
 		// Keep address randomization enabled for installed Android apps.
 		aslr: true,
@@ -1333,16 +1344,24 @@ async function main() {
 	}
 	log("scripts in the guest; starting Android's init");
 	ui.stage("Loading Android system files…", 20, 92);
-	// Ready: Android says its boot completed (then a moment for the launcher to draw).
+	// Ready: Android says its boot completed and user 0 is unlocked, or waits at the lock
+	// screen for its PIN (then a moment for the launcher to draw).
 	// One probe at a time. The old 2s poll started a new shell even when the last
 	// getprop was still running, and the page logged nothing until this flipped.
+	// timeout runs inside Android: outside, it kills only nsenter, and the command
+	// nsenter -p forked keeps the probe's output open. system_server holds a copy of
+	// cmd's output while its handler runs, so the whole probe has a deadline too.
 	const PROBE_SECONDS = 15;
+	const PROBE_LIMIT_MS = 60_000;
+	const READY_LINE = "ANDROID_READY";
 	const probeCmd = "IPID=$(ps -o pid,args | awk '$2 == \"/system/bin/init\" && $3 == \"second_stage\" {print $1; exit}'); " +
 		"if [ -z \"$IPID\" ]; then echo NOINIT; exit 0; fi; " +
-		"P=\"timeout 8 nsenter -t $IPID -m -p -u -r -w /system/bin/getprop\"; " +
-		`end=$(($(cut -d. -f1 /proc/uptime) + ${PROBE_SECONDS})); ` +
-		`while [ "$(cut -d. -f1 /proc/uptime)" -lt "$end" ] && [ "$($P sys.boot_completed)" != 1 ]; do sleep 1; done; ` +
-		"$P | grep -E '^\\[(sys\\.boot_completed|init\\.svc\\.(zygote|system_server|surfaceflinger|bootanim))\\]:'";
+		"T=\"nsenter -t $IPID -m -p -u -r -w /system/bin/timeout 8\"; P=\"$T /system/bin/getprop\"; C=\"$T /system/bin/cmd\"; " +
+		`ready() { [ "$($P sys.boot_completed)" = 1 ] && ${userReady("$C")}; }; ` +
+		`end=$(($(cut -d. -f1 /proc/uptime) + ${PROBE_SECONDS})); R=; ` +
+		`while [ "$(cut -d. -f1 /proc/uptime)" -lt "$end" ]; do if ready; then R=1; break; fi; sleep 1; done; ` +
+		"$P | grep -E '^\\[(sys\\.boot_completed|init\\.svc\\.(zygote|system_server|surfaceflinger|bootanim))\\]:'; " +
+		`U=$($C activity get-started-user-state 0 2> /dev/null); if [ -n "$U" ]; then echo "user0=$U"; fi; if [ -n "$R" ]; then echo ${READY_LINE}; fi`;
 	const screenProbeCmd = "IPID=$(ps -o pid,args | awk '$2 == \"/system/bin/init\" && $3 == \"second_stage\" {print $1; exit}'); " +
 		"W=\"timeout 8 nsenter -t $IPID -m -p -u -r -w /system/bin/cmd window\"; $W size; $W density";
 	const reportReady = (props) => {
@@ -1395,7 +1414,7 @@ async function main() {
 		if (!watching()) return;
 		let text;
 		try {
-			const r = await exec(probeCmd, { timeout: 20_000 });
+			const r = await exec(probeCmd, { timeout: 20_000, signal: AbortSignal.timeout(PROBE_LIMIT_MS) });
 			text = String(r?.stdout || "");
 		} catch (e) {
 			log(`boot: probe failed (${e?.message || e}); ${fmtStats()}`);
@@ -1408,7 +1427,8 @@ async function main() {
 			if (m) props[m[1]] = m[2];
 		}
 		const svc = (n) => props[`init.svc.${n}`] || "down";
-		if (props["sys.boot_completed"] === "1") {
+		const user0 = /^user0=(.+)$/m.exec(text)?.[1] || "down";
+		if (text.split("\n").includes(READY_LINE)) {
 			log("Android is ready (boot completed)");
 			if (!(await beforeFirstReady(exec, backend))) return;
 			readiness.markReady(boot);
@@ -1440,13 +1460,13 @@ async function main() {
 		else {
 			if (svc("system_server") === "running") ui.detail("Opening Android home screen…");
 			else if (!noinit) ui.detail("Starting Android services…");
-			log(`boot: ${noinit ? "init not up yet" : `zygote=${svc("zygote")} system_server=${svc("system_server")} surfaceflinger=${svc("surfaceflinger")} bootanim=${svc("bootanim")}`}; ${fmtStats()}`);
+			log(`boot: ${noinit ? "init not up yet" : `zygote=${svc("zygote")} system_server=${svc("system_server")} surfaceflinger=${svc("surfaceflinger")} bootanim=${svc("bootanim")} user0=${user0}`}; ${fmtStats()}`);
 		}
 		if (watching()) setTimeout(watchBoot, noinit ? 2_000 : text.trim() ? 0 : 10_000);
 	};
 	setTimeout(watchBoot, 8_000);
 	const untrustedEnv = local && isUntrusted(local, backend) ? "UNDROID_UNTRUSTED_DATA=1 " : "";
-	exec(`${untrustedEnv}REPORT=0 ANDROID_WAYLAND=${useWayland ? 1 : 0} REDROID_DPI=${screenSize.dpi} /mnt/host/android-init.sh > /tmp/init-report.txt 2>&1; ended=$?; tail -n 1 /tmp/init-report.txt; exit $ended`)
+	exec(`${untrustedEnv}UNDROID_TV=${androidTv ? 1 : 0} REPORT=0 ANDROID_WAYLAND=${useWayland ? 1 : 0} REDROID_DPI=${screenSize.dpi} /mnt/host/android-init.sh > /tmp/init-report.txt 2>&1; ended=$?; tail -n 1 /tmp/init-report.txt; exit $ended`)
 		.then((r) => {
 			const why = r.stdout.trim() || `android-init.sh: exit ${r.exitCode}`;
 			log(`android-init.sh ended: exit ${r.exitCode}: ${why}`);

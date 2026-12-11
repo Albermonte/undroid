@@ -96,11 +96,25 @@ if [ -f $A/vendor/etc/init/redroid.common.rc ]; then
 		gunzip -c /mnt/host/audio.primary.undroid.so.gz > /tmp/audio.primary.so && chmod 644 /tmp/audio.primary.so &&
 			mount --bind /tmp/audio.primary.so $HAL
 	fi
+	if [ "${UNDROID_TV:-0}" = 1 ]; then
+		# The guest kernel lacks WAKE_ALARM. Without the health HAL, BatteryService waits forever.
+		health=$A/vendor/etc/init/android.hardware.health-service.example.rc
+		sed 's/capabilities WAKE_ALARM BLOCK_SUSPEND/capabilities BLOCK_SUSPEND/' "$health" > /tmp/tv-health.rc &&
+			mount --bind /tmp/tv-health.rc "$health"
+		# Waydroid's system RC overrides vendor services. Use the attached redroid HALs.
+		waydroid=$A/system/etc/init/init.waydroid.rc
+		awk '/^(service |on |import )/ { skip = ($1 == "service" && $2 ~ /^vendor\./) } !skip' "$waydroid" > /tmp/tv-vendor.rc &&
+			mount --bind /tmp/tv-vendor.rc "$waydroid"
+	fi
 	# slow emulated hardware: the framework scales its watchdog and ANR
 	# timeouts by ro.hw_timeout_multiplier (as Cuttlefish and the emulator do).
 	# adbd listens on vsock only: with no listen address it also opens
 	# tcp:5555, which every app could use (ro.adb.secure=0)
 	VP=$A/vendor/build.prop
+	if [ "${UNDROID_TV:-0}" = 1 ]; then
+		{ cat "$VP"; printf '%s\n' ro.hardware.egl=mesa ro.hardware.gralloc=gbm gralloc.gbm.device=/dev/dri/card0; } > /tmp/tv-graphics.prop
+		mount --bind /tmp/tv-graphics.prop "$VP"
+	fi
 	if ! grep -q '^ro.hw_timeout_multiplier=' $VP; then
 		{ cat $VP; printf '%s\n' ro.hw_timeout_multiplier=10 ro.zygote.disable_gl_preload=1 \
 			service.sf.prime_shader_cache=0 ro.surface_flinger.supports_background_blur=0 \

@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { fdroidCatalog } from "./fdroid.mjs";
 import { siteInputs } from "./images.mjs";
+import { tvPage } from "./tv-page.mjs";
 import { minifyModule } from "./minify.mjs";
 import { withOriginTrial } from "./origin-trial.mjs";
 import { withPostHog } from "./posthog-snippet.mjs";
@@ -80,18 +81,21 @@ const pageBin = [
 	"icon-512.png",
 	"fonts",
 ];
-for (const f of pageText) {
-	const src = join(page, f);
-	if (!existsSync(src)) throw new Error(`missing ${f}`);
-	let text = readFileSync(src, "utf8").replaceAll("{{ORIGIN}}", origin);
-	if (f === "index.html" && CF_BEACON_TOKEN) {
+function hostedPage(html) {
+	let text = html.replaceAll("{{ORIGIN}}", origin);
+	if (CF_BEACON_TOKEN) {
 		const snippet = `<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${JSON.stringify({ token: CF_BEACON_TOKEN })}'></script>\n`;
 		if (!text.includes("static.cloudflareinsights.com/beacon.min.js"))
 			text = text.replace("</body>", `${snippet}</body>`);
 	}
-	if (f === "index.html") text = withOriginTrial(text, process.env.WEBMCP_OT_TOKEN);
-	if (f === "index.html") text = withPostHog(text, POSTHOG_PROJECT_TOKEN, POSTHOG_HOST);
-	writeFileSync(join(out, f), text);
+	text = withOriginTrial(text, process.env.WEBMCP_OT_TOKEN);
+	return withPostHog(text, POSTHOG_PROJECT_TOKEN, POSTHOG_HOST);
+}
+for (const f of pageText) {
+	const src = join(page, f);
+	if (!existsSync(src)) throw new Error(`missing ${f}`);
+	const text = readFileSync(src, "utf8");
+	writeFileSync(join(out, f), f === "index.html" ? hostedPage(text) : text.replaceAll("{{ORIGIN}}", origin));
 }
 console.log(process.env.WEBMCP_OT_TOKEN ? "WebMCP origin trial token on" : "WebMCP origin trial token skipped (set WEBMCP_OT_TOKEN)");
 console.log(CF_BEACON_TOKEN ? "web analytics beacon on" : "web analytics beacon skipped (set CF_BEACON_TOKEN)");
@@ -115,14 +119,19 @@ const js = readFileSync(join(page, "android.js"), "utf8");
 for (const f of ["kernel.wasm", "base.cpio"]) copy(join(web, f), f);
 // Pages files are at most 25 MiB, so the /data template ships as parts
 // (TEMPLATE.0, TEMPLATE.1, ...) with TEMPLATE.json, and the page joins them
-const { template } = siteInputs(js);
+const { template, tv } = siteInputs(js);
 const TEMPLATE_PART = 16 * 1024 * 1024;
-const templateBytes = readFileSync(join(web, template));
-const templateParts = Math.ceil(templateBytes.length / TEMPLATE_PART);
-for (let i = 0; i < templateParts; i++)
-	writeFileSync(join(out, `${template}.${i}`), templateBytes.subarray(i * TEMPLATE_PART, (i + 1) * TEMPLATE_PART));
-writeFileSync(join(out, `${template}.json`), JSON.stringify({ size: templateBytes.length, parts: templateParts }));
-console.log(`${template}: ${(templateBytes.length / 1048576).toFixed(1)} MiB in ${templateParts} parts`);
+function templateParts(name) {
+	const bytes = readFileSync(join(web, name));
+	const parts = Math.ceil(bytes.length / TEMPLATE_PART);
+	for (let i = 0; i < parts; i++)
+		writeFileSync(join(out, `${name}.${i}`), bytes.subarray(i * TEMPLATE_PART, (i + 1) * TEMPLATE_PART));
+	writeFileSync(join(out, `${name}.json`), JSON.stringify({ size: bytes.length, parts }));
+	console.log(`${name}: ${(bytes.length / 1048576).toFixed(1)} MiB in ${parts} parts`);
+}
+templateParts(template);
+const tvHere = tv.filter((name) => existsSync(join(web, name)));
+if (tvHere.length && tvHere.length !== tv.length) throw new Error(`TV needs ${tv.join(" and ")} in ${web}`);
 const distro = /const DISTRO = "\/distros\/([^"]+)"/.exec(js)[1];
 
 // The scripts the page copies into the guest (its SCRIPTS list)
@@ -169,6 +178,13 @@ pieces("vendor", join(web, "vendor.img"));
 // Alpine too: every disk goes through the service worker, as static hosts
 // need not answer Range requests
 pieces("alpine", join(root, "distros", distro));
+if (tvHere.length) {
+	const [tvSystem, tvTemplate] = tv;
+	pieces("tv-system", join(web, tvSystem));
+	templateParts(tvTemplate);
+	mkdirSync(join(out, "tv"), { recursive: true });
+	writeFileSync(join(out, "tv/index.html"), hostedPage(tvPage(readFileSync(join(page, "index.html"), "utf8"))));
+} else console.log(`tv: skipped (no ${tv.join(" or ")} in ${web})`);
 // WebView is optional: a home-screen shortcut downloads it on demand
 const webview = join(web, "webview.apk");
 if (existsSync(webview)) pieces("webview", webview);
@@ -224,6 +240,9 @@ writeFileSync(join(out, "_headers"), `/*
   Cache-Control: public, max-age=31536000, immutable
 
 /img/webview/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/img/tv-system/*
   Cache-Control: public, max-age=31536000, immutable
 `);
 

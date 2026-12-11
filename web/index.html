@@ -463,7 +463,7 @@
   html.phone #screen-box { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
   html.phone #screen { width: 100%; height: 100%; object-fit: fill; }
 </style>
-<script type="module" blocking="render" src="./screen-page.js"></script>
+<script type="module" blocking="render" src="/screen-page.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -510,7 +510,7 @@
         <div id="relay-notice" hidden>
           <button type="button" aria-label="Dismiss connection notice">Dismiss</button>
           <span role="status">Undroid's site relay can't reach this Cloudflare address. Use the bridge to connect through your computer.</span>
-          <a href="./bridge.html" target="_blank" rel="noopener">Bridge setup instructions</a>
+          <a href="/bridge.html" target="_blank" rel="noopener">Bridge setup instructions</a>
         </div>
         <button id="fdroid-fab" type="button" class="light" data-open-fdroid>F-Droid</button>
         <div id="apk-status" role="status"></div>
@@ -681,6 +681,6 @@
   <p role="status"></p><ul aria-label="Apps"></ul>
 </dialog>
 
-<script type="module" src="./android.js"></script>
+<script type="module" src="/android.js"></script>
 </body>
 </html>

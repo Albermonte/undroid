@@ -4,7 +4,7 @@ const BLOCK = 512;
 const padded = (n) => Math.ceil(n / BLOCK) * BLOCK;
 
 /**
- * Fetch ./scripts/<name> for each name and pack them into one tar archive,
+ * Fetch /scripts/<name> for each name and pack them into one tar archive,
  * for the guest to unpack into /mnt/host. Rejects on the first file the
  * server does not answer with 2xx.
  * @param {string[]} names
@@ -12,7 +12,7 @@ const padded = (n) => Math.ceil(n / BLOCK) * BLOCK;
  */
 export async function fetchGuestFiles(names, get = (url) => fetch(url)) {
 	const files = await Promise.all(names.map(async (name) => {
-		const url = `./scripts/${name}`;
+		const url = `/scripts/${name}`;
 		const res = await get(url);
 		if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
 		return { name, data: new Uint8Array(await res.arrayBuffer()) };

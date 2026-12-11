@@ -41,7 +41,7 @@ if ! mountpoint -q $A; then
 	grep -q selinuxfs /proc/filesystems && mount -t selinuxfs selinuxfs $A/sys/fs/selinux
 	# redroid skips ueventd's coldboot (ro.cold_boot_done=true) and expects
 	# Docker's pre-populated /dev: give it the kernel's
-	if grep -q '^ro\.product\.system\.brand=redroid$' $A/system/build.prop; then
+	if [ "${UNDROID_TV:-0}" = 1 ] || grep -q '^ro\.product\.system\.brand=redroid$' $A/system/build.prop; then
 		mount -t devtmpfs devtmpfs $A/dev
 	else
 		mount -t tmpfs -o mode=755 tmpfs $A/dev

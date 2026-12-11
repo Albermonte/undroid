@@ -12,6 +12,7 @@ import {
 	crashesCmd,
 	parseCrashes,
 	parseUiDump,
+	userReady,
 } from "./guest.js";
 import { tap, swipe, pressKey, KEYS, KEYEVENTS, MAX_KEY_CODE, splitText } from "./input.js";
 import { restartPage, setPending, within } from "./lifecycle.js";
@@ -41,8 +42,7 @@ const BUILD_LIMIT_MS = (BUILD_READ_S + 2) * 1000;
 const DOWNLOAD_LIMIT_MS = 600_000;
 const RESTART_POLL_MS = 2000;
 const RESTART_LIMIT_MS = 300_000;
-const RESTART_PROBE =
-	'echo "$(pidof system_server)|$(getprop sys.boot_completed)|$(cmd package path android > /dev/null 2>&1 && echo ok)"';
+const RESTART_PROBE = `echo "$(pidof system_server)|$(${userReady("cmd")} && echo ready)"`;
 
 export const schema = (properties, required = []) => ({
 	type: "object",
@@ -304,11 +304,12 @@ export function defineTools(registry, deps) {
 			checkPkg(pkg);
 			if (activity !== undefined) checkActivity(activity);
 			let component = activity === undefined ? null : activity.includes("/") ? activity : `${pkg}/${activity}`;
-			if (!component) {
-				const resolved = await runInAndroid(deps, `cmd package resolve-activity --brief -c android.intent.category.LAUNCHER ${sq(pkg)} | tail -1`);
-				component = resolved.stdout.trim();
-				if (!COMPONENT.test(component)) throw new AgentError("BAD_ARGS", `${pkg} has no launcher activity`);
+			for (const category of ["LAUNCHER", "LEANBACK_LAUNCHER"]) {
+				if (component) break;
+				const resolved = await runInAndroid(deps, `cmd package resolve-activity --brief -c android.intent.category.${category} ${sq(pkg)} | tail -1`);
+				if (COMPONENT.test(resolved.stdout.trim())) component = resolved.stdout.trim();
 			}
+			if (!component) throw new AgentError("BAD_ARGS", `${pkg} has no launcher activity`);
 			const r = await inAndroidOk(deps, `am start -W -n ${sq(component)}`);
 			if (/^Error/m.test(r.stdout)) throw new AgentError("GUEST_ERROR", r.stdout.trim());
 			const total = /TotalTime: (\d+)/.exec(r.stdout);
@@ -769,10 +770,10 @@ function defineCameraTools(registry, deps) {
 async function probeRestart(deps) {
 	try {
 		const r = await runNow(deps, RESTART_PROBE, 20, 4096);
-		const [pid = "", booted = "", pm = ""] = r.stdout.trim().split("|");
-		return { pid: pid.trim(), booted: booted.trim() === "1", pm: pm.trim() === "ok" };
+		const [pid = "", user = ""] = r.stdout.trim().split("|");
+		return { pid: pid.trim(), ready: user.trim() === "ready" };
 	} catch {
-		return { pid: "", booted: false, pm: false };
+		return { pid: "", ready: false };
 	}
 }
 
@@ -806,7 +807,7 @@ function defineLifecycleTools(registry, deps) {
 					progress({ phase: "restarting", seconds: Math.round((deps.now() - started) / 1000) });
 					await deps.sleep(RESTART_POLL_MS);
 					const p = await probeRestart(deps);
-					if (p.pid && p.pid !== before && p.booted && p.pm) break;
+					if (p.pid && p.pid !== before && p.ready) break;
 					if (deps.now() - started >= RESTART_LIMIT_MS) {
 						const message = "Android did not come back within 300 s after a restart";
 						deps.readiness.set("error", message);

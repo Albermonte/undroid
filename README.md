@@ -63,6 +63,8 @@ When upgrading from Unkernel `b033dc7` or `8a09fc1`, move the old `run/kernel.wa
 
 To rebuild the Android kernel or images, follow the [build instructions](docker/README.md#build-the-android-kernel). The kernel patches are in `patches/kernel/` and `patches/unkernel/`.
 
+For the TV page at `/tv/`, see [Android TV](docs/android-tv.md).
+
 ## Agents
 
 An AI agent that controls a browser can drive the phone in the page: tap, type, take screenshots, read the UI tree, run a root shell, read logs, install APKs, restart or reset the phone, and save or restore checkpoints of `/data`. The tools are on `window.undroid` and, in Chrome with WebMCP, on `document.modelContext`. [web/agents.md](web/agents.md) explains how to connect and lists the tools. The "Agent tools" switch in the settings panel turns them off.

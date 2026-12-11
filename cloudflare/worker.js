@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The undroid Worker: the site's static files (the `assets` binding serves
-// them before this code runs except `/` and `/index.html`), and a Wisp relay
+// them before this code runs except the phone and TV pages), and a Wisp relay
 // at /wisp/ (wisp.js) that gives the Android in the page its internet,
 // opened from Cloudflare's network with connect().
 //
@@ -110,16 +110,18 @@ export default {
 	},
 };
 
+const PAGES = new Set(["/", "/index.html", "/tv", "/tv/", "/tv/index.html"]);
+
 async function page(req, env, url) {
 	// One address for the site (OPFS storage, the relay's origin check and
 	// search engines all go by origin): www and workers.dev visits to the
 	// page move to CANONICAL_ORIGIN (not local testing)
 	const canonical = env.CANONICAL_ORIGIN ? new URL(env.CANONICAL_ORIGIN) : null;
 	const local = /^(localhost|127\.0\.0\.1)$/.test(url.hostname);
-	if (canonical && !local && url.host !== canonical.host && (url.pathname === "/" || url.pathname === "/index.html"))
+	if (canonical && !local && url.host !== canonical.host && PAGES.has(url.pathname))
 		return Response.redirect(`${canonical.origin}${url.pathname}${url.search}`, 301);
 	const res = await env.ASSETS.fetch(req);
-	if (!(url.pathname === "/" || url.pathname === "/index.html")) return res;
+	if (!PAGES.has(url.pathname)) return res;
 	const type = res.headers.get("content-type") || "";
 	if (!type.includes("text/html")) return res;
 	const headers = new Headers(res.headers);

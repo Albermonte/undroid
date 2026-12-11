@@ -1,5 +1,5 @@
 {
-	"release": "https://github.com/Albermonte/undroid/releases/download/images-b9d064cb2ad4",
+	"release": "https://github.com/Albermonte/undroid/releases/download/images-606f943d8db6",
 	"files": {
 		"kernel.wasm": {
 			"size": 12974492,
@@ -20,6 +20,14 @@
 		"vendor.img": {
 			"size": 221249536,
 			"sha256": "ac9b2ca31c4c53020c604fae164c4c85dca990d1979051a3d9543529c3d5e498"
+		},
+		"tv-system.img": {
+			"size": 1509949440,
+			"sha256": "d55c5dcc29708d61263a07e12b5fe0a5f6df0df4594e7056d3442ad70b6b84bb"
+		},
+		"data-lineage23-tv-preboot-1.kwsparse.gz": {
+			"size": 23818039,
+			"sha256": "a7c50a7868eadb5fc73fd4e65b89c4b0f65da8a39bf802c1fc9596decd69978c"
 		}
 	}
 }
