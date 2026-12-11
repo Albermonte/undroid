@@ -183,6 +183,8 @@ if (tvHere.length) {
 	templateParts(tvTemplate);
 	mkdirSync(join(out, "tv"), { recursive: true });
 	writeFileSync(join(out, "tv/index.html"), hostedPage(tvPage(readFileSync(join(page, "index.html"), "utf8"))));
+	const sitemap = join(out, "sitemap.xml");
+	writeFileSync(sitemap, readFileSync(sitemap, "utf8").replace("</urlset>", `  <url>\n    <loc>${origin}/tv/</loc>\n  </url>\n</urlset>`));
 } else console.log(`tv: skipped (no ${tv.join(" or ")} in ${web})`);
 // WebView is optional: a home-screen shortcut downloads it on demand
 const webview = join(web, "webview.apk");

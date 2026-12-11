@@ -1,8 +1,8 @@
 User-agent: *
 Allow: /
 Disallow: /img/
-Disallow: /sdk/
 Disallow: /scripts/
-Disallow: /wland/
+Disallow: /wisp
+Disallow: /fdroid/
 
 Sitemap: {{ORIGIN}}/sitemap.xml
