@@ -875,6 +875,11 @@ When `run/vendor.img` is already the released stock image, `cp run/vendor.img
   and takes about 4.5 minutes, most of it compiling the C++ that `aidl`
   generates. It writes `/out`: `/out/vendor/` mirrors `/vendor`, and
   `/out/tools/camcheck` is a test tool for the guest, not part of the image.
+  The camera tests use it when it exists and `run/camcheck` otherwise.
+  `pnpm run publish-images` releases `run/camcheck` with the images when it
+  is there, and `pnpm run fetch-images` downloads it, so CI runs the camera
+  tests without the NDK: copy the new build to `run/camcheck` before
+  publishing.
   It runs the HAL's host tests first and stops, before it writes anything,
   when one fails.
 - `redroid16-vendor.sh` unpacks the stock image into a fresh stage with

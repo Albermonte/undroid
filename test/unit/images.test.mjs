@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zstdCompressSync } from "node:zlib";
-import { assertReleaseAssets, fetchImages, siteInputs } from "../../scripts/images.mjs";
+import { assertReleaseAssets, fetchImages, releaseNames, siteInputs } from "../../scripts/images.mjs";
 
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 const pin = (b) => ({ size: b.length, sha256: sha256(b) });
@@ -132,6 +132,21 @@ test("fetchImages: two concurrent fetches of one image both succeed", async (t) 
 	await Promise.all([first, second]);
 	assert.deepEqual(readFileSync(join(dir, "disk.img")), file);
 	assert.deepEqual(readdirSync(dir), ["disk.img"]);
+});
+
+test("releaseNames publishes camcheck for the camera tests when run/ has it", () => {
+	const androidJs = [
+		`const PHONE_DATA = { name: "d", earlier: /** @type {string[]} */ ([]), template: "/data-x-preboot-9.kwsparse.gz", size: 1 };`,
+		`const TV_DATA = { name: "t", earlier: /** @type {string[]} */ ([]), template: "/data-tv-preboot-2.kwsparse.gz", size: 1 };`,
+	].join("\n");
+	const phone = ["kernel.wasm", "base.cpio", "data-x-preboot-9.kwsparse.gz", "system.img", "vendor.img"];
+	const tv = ["tv-system.img", "data-tv-preboot-2.kwsparse.gz"];
+	const inRun = (names) => (name) => names.includes(name);
+	assert.deepEqual(releaseNames(androidJs, inRun(phone)), phone);
+	assert.deepEqual(releaseNames(androidJs, inRun([...phone, "camcheck"])), [...phone, "camcheck"]);
+	assert.deepEqual(releaseNames(androidJs, inRun([...phone, ...tv, "webview.apk", "camcheck"])), [...phone, "webview.apk", ...tv, "camcheck"]);
+	assert.throws(() => releaseNames(androidJs, inRun(phone.slice(1))), /run\/ lacks kernel\.wasm/);
+	assert.throws(() => releaseNames(androidJs, inRun([...phone, "tv-system.img"])), /run\/ lacks data-tv-preboot-2\.kwsparse\.gz/);
 });
 
 test("assertReleaseAssets accepts a release with every asset and names the missing ones otherwise", () => {

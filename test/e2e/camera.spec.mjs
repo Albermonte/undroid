@@ -8,7 +8,9 @@ import { fakeWebcamY4m, testCardPng, webcamLaunchArgs } from "./camera-card.mjs"
 
 const images = ["kernel.wasm", "base.cpio", "system.img", "vendor.img"];
 const haveImages = images.every((f) => existsSync(new URL(`../../run/${f}`, import.meta.url)));
-const camcheck = new URL("../../.build/camera/tools/camcheck", import.meta.url);
+const BUILT_CAMCHECK = new URL("../../.build/camera/tools/camcheck", import.meta.url);
+const camcheck = existsSync(BUILT_CAMCHECK) ? BUILT_CAMCHECK : new URL("../../run/camcheck", import.meta.url);
+const NO_CAMCHECK = "needs .build/camera/tools/camcheck (docker/camera/build.sh) or run/camcheck (pnpm run fetch-images)";
 const WEBCAM_Y4M = join(tmpdir(), "undroid-fake-webcam.y4m");
 fakeWebcamY4m(WEBCAM_Y4M);
 const GUEST_CAMCHECK = "/data/local/tmp/camcheck";
@@ -32,7 +34,7 @@ const chromaInterleaved = (line) => {
 
 test("gralloc locks YCbCr_420_888", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
-	test.skip(!existsSync(camcheck), "needs .build/camera/tools/camcheck (docker/camera/build.sh)");
+	test.skip(!existsSync(camcheck), NO_CAMCHECK);
 	test.setTimeout(600_000);
 	await bootReady(page);
 	await pushFile(page, camcheck, GUEST_CAMCHECK);
@@ -69,7 +71,7 @@ const cameraState = (page) => page.evaluate(async () => (await /** @type {any} *
 
 test("kwcam carries the page's Image to the guest", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
-	test.skip(!existsSync(camcheck), "needs .build/camera/tools/camcheck (docker/camera/build.sh)");
+	test.skip(!existsSync(camcheck), NO_CAMCHECK);
 	test.setTimeout(600_000);
 	await bootReady(page);
 	await pushFile(page, camcheck, GUEST_CAMCHECK);
@@ -106,7 +108,7 @@ test("kwcam carries the page's Image to the guest", async ({ page }) => {
 
 test("webcam frames reach the guest", async ({ baseURL }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
-	test.skip(!existsSync(camcheck), "needs .build/camera/tools/camcheck (docker/camera/build.sh)");
+	test.skip(!existsSync(camcheck), NO_CAMCHECK);
 	test.setTimeout(600_000);
 	const browser = await chromium.launch({ args: webcamLaunchArgs(WEBCAM_Y4M) });
 	try {
@@ -167,7 +169,7 @@ const cameraServerState = async (page) =>
 
 test("cameraserver lists two cameras", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
-	test.skip(!existsSync(camcheck), "needs .build/camera/tools/camcheck (docker/camera/build.sh)");
+	test.skip(!existsSync(camcheck), NO_CAMCHECK);
 	test.setTimeout(600_000);
 	await bootReady(page);
 	expect(
@@ -245,7 +247,7 @@ const expectMarker = (phase, want, report) => {
 
 test("capture: frames upright on both cameras", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
-	test.skip(!existsSync(camcheck), "needs .build/camera/tools/camcheck (docker/camera/build.sh)");
+	test.skip(!existsSync(camcheck), NO_CAMCHECK);
 	test.setTimeout(BOOT_READY_MS + QUIET_TIMEOUT_MS + 300_000);
 	await bootReady(page);
 	await pushFile(page, camcheck, GUEST_CAMCHECK);
@@ -300,7 +302,7 @@ const stillOf = (report) => {
 
 test("jpeg: stills with EXIF from both cameras", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
-	test.skip(!existsSync(camcheck), "needs .build/camera/tools/camcheck (docker/camera/build.sh)");
+	test.skip(!existsSync(camcheck), NO_CAMCHECK);
 	test.setTimeout(BOOT_READY_MS + QUIET_TIMEOUT_MS + 600_000);
 	await bootReady(page);
 	await pushFile(page, camcheck, GUEST_CAMCHECK);
@@ -325,7 +327,7 @@ test("jpeg: stills with EXIF from both cameras", async ({ page }) => {
 
 test("robustness: fast reopening and rejected configurations", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
-	test.skip(!existsSync(camcheck), "needs .build/camera/tools/camcheck (docker/camera/build.sh)");
+	test.skip(!existsSync(camcheck), NO_CAMCHECK);
 	test.setTimeout(BOOT_READY_MS + 300_000);
 	await bootReady(page);
 	await pushFile(page, camcheck, GUEST_CAMCHECK);
@@ -340,7 +342,7 @@ test("robustness: fast reopening and rejected configurations", async ({ page }) 
 
 test("robustness: a killed client releases the camera", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
-	test.skip(!existsSync(camcheck), "needs .build/camera/tools/camcheck (docker/camera/build.sh)");
+	test.skip(!existsSync(camcheck), NO_CAMCHECK);
 	test.setTimeout(BOOT_READY_MS + QUIET_TIMEOUT_MS + 300_000);
 	await bootReady(page);
 	await pushFile(page, camcheck, GUEST_CAMCHECK);
@@ -368,7 +370,7 @@ const waitJob = async (page, jobId) => {
 
 test("robustness: capture works after restart_android while an app streams", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
-	test.skip(!existsSync(camcheck), "needs .build/camera/tools/camcheck (docker/camera/build.sh)");
+	test.skip(!existsSync(camcheck), NO_CAMCHECK);
 	test.setTimeout(BOOT_READY_MS + QUIET_TIMEOUT_MS + 900_000);
 	await bootReady(page);
 	await pushFile(page, camcheck, GUEST_CAMCHECK);
@@ -421,7 +423,7 @@ const tracksOf = (report) =>
 
 test("camera2 app takes a photo and records video", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
-	test.skip(!existsSync(camcheck), "needs .build/camera/tools/camcheck (docker/camera/build.sh)");
+	test.skip(!existsSync(camcheck), NO_CAMCHECK);
 	test.setTimeout(BOOT_READY_MS + QUIET_TIMEOUT_MS + 600_000);
 	await bootReady(page);
 	await pushFile(page, camcheck, GUEST_CAMCHECK);
