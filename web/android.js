@@ -865,9 +865,10 @@ const registry = createRegistry({
 	},
 	onReject: ({ name, via, code }) => toolTally.record({ tool: name, via, outcome: "rejected", code }),
 });
-const cameraImage = createImageSource({ canvas: new OffscreenCanvas(1, 1) });
-const cameraScene = createSceneSource({ canvas: new OffscreenCanvas(1, 1), now: () => performance.now() });
-const cameraGrabber = createTrackGrabber({ createVideo: () => document.createElement("video"), canvas: new OffscreenCanvas(1, 1) });
+const createCameraCanvas = (width, height) => new OffscreenCanvas(width, height);
+const cameraImage = createImageSource({ createCanvas: createCameraCanvas });
+const cameraScene = createSceneSource({ createCanvas: createCameraCanvas, now: () => performance.now() });
+const cameraGrabber = createTrackGrabber({ createVideo: () => document.createElement("video"), createCanvas: createCameraCanvas });
 const cameraWebcam = createWebcamSource({
 	mediaDevices: { getUserMedia: async (constraints) => navigator.mediaDevices.getUserMedia(constraints) },
 	grab: cameraGrabber.grab,

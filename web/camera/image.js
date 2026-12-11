@@ -5,10 +5,12 @@ import { coverRect, sensorTransform, uprightFieldRect } from "./geometry.js";
 import { createFramePump } from "./pump.js";
 import { drawPoster } from "./poster.js";
 
-export function createImageSource({ canvas }) {
+export function createImageSource({ createCanvas }) {
 	let bitmap = null;
+	let canvas = null;
 
 	function render(width, height) {
+		canvas ??= createCanvas(width, height);
 		if (canvas.width !== width) canvas.width = width;
 		if (canvas.height !== height) canvas.height = height;
 		const ctx = canvas.getContext("2d", { willReadFrequently: true });

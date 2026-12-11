@@ -3,9 +3,10 @@
 import { coverRect, sensorTransform, uprightFieldRect } from "./geometry.js";
 import { createFramePump } from "./pump.js";
 
-export function createTrackGrabber({ createVideo, canvas }) {
+export function createTrackGrabber({ createVideo, createCanvas }) {
 	let video = null;
 	let held = null;
+	let canvas = null;
 
 	function release() {
 		if (!video) return;
@@ -30,6 +31,7 @@ export function createTrackGrabber({ createVideo, canvas }) {
 			attach(track);
 		}
 		if (video.readyState < 2 || !video.videoWidth) return null;
+		canvas ??= createCanvas(width, height);
 		if (canvas.width !== width) canvas.width = width;
 		if (canvas.height !== height) canvas.height = height;
 		const ctx = canvas.getContext("2d", { willReadFrequently: true });

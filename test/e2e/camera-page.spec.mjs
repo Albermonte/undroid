@@ -17,7 +17,7 @@ test("image source keeps one field of view", async ({ page }) => {
 			const { fieldCrop } = await import(`${dir}/geometry.js`);
 			const bytes = Uint8Array.from(atob(card), (c) => c.charCodeAt(0));
 			const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
-			const source = createImageSource({ canvas: new OffscreenCanvas(1, 1) });
+			const source = createImageSource({ createCanvas: (width, height) => new OffscreenCanvas(width, height) });
 			source.setImage(bitmap);
 			const centroids = [];
 			for (const { width, height } of sizes) {
@@ -60,7 +60,7 @@ test("scene renders a varied, moving frame", async ({ page }) => {
 		const height = 480;
 		const canvases = document.querySelectorAll("canvas").length;
 		let t = 0;
-		const source = createSceneSource({ canvas: new OffscreenCanvas(1, 1), now: () => t });
+		const source = createSceneSource({ createCanvas: (width, height) => new OffscreenCanvas(width, height), now: () => t });
 		const format = { pixelFormat: "NV12", width, height, fps: 30, bytes: (width * height * 3) / 2 };
 		const colours = [];
 		for (const time of [0, 2000]) {
@@ -103,7 +103,7 @@ test("scene is upright for orientation 90", async ({ page }) => {
 			const { uprightToSensor } = await import(`${dir}/geometry.js`);
 			const shares = [];
 			for (const { width, height } of sizes) {
-				const source = createSceneSource({ canvas: new OffscreenCanvas(1, 1), now: () => 0 });
+				const source = createSceneSource({ createCanvas: (width, height) => new OffscreenCanvas(width, height), now: () => 0 });
 				const format = { pixelFormat: "NV12", width, height, fps: 30, bytes: (width * height * 3) / 2 };
 				const out = new Uint8Array(format.bytes);
 				source.start(format);
@@ -146,7 +146,7 @@ test("webcam streams moving frames and releases its tracks", async ({ baseURL })
 			const { createSceneSource } = await import(`${dir}/scene.js`);
 			const { convertFrame } = await import(`${dir}/convert.js`);
 			const tracks = [];
-			const grabber = createTrackGrabber({ createVideo: () => document.createElement("video"), canvas: new OffscreenCanvas(1, 1) });
+			const grabber = createTrackGrabber({ createVideo: () => document.createElement("video"), createCanvas: (width, height) => new OffscreenCanvas(width, height) });
 			const webcam = createWebcamSource({
 				mediaDevices: {
 					getUserMedia: async (constraints) => {
@@ -161,7 +161,7 @@ test("webcam streams moving frames and releases its tracks", async ({ baseURL })
 				setInterval: (fn, ms) => setInterval(fn, ms),
 				clearInterval: (id) => clearInterval(id),
 			});
-			const scene = createSceneSource({ canvas: new OffscreenCanvas(1, 1), now: () => performance.now() });
+			const scene = createSceneSource({ createCanvas: (width, height) => new OffscreenCanvas(width, height), now: () => performance.now() });
 			const cam = createCameraSwitch({ sources: { scene, webcam, image: scene }, initial: "scene", onChange: () => {} });
 			const format = { pixelFormat: "NV12", width: 640, height: 480, fps: 30, bytes: (640 * 480 * 3) / 2 };
 			cam.pick("webcam");

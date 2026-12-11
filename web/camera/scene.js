@@ -217,16 +217,18 @@ function createRenderer(gl) {
 	};
 }
 
-export function createSceneSource({ canvas, now = () => performance.now() }) {
-	const posterCanvas = new OffscreenCanvas(POSTER_W, POSTER_H);
+export function createSceneSource({ createCanvas, now = () => performance.now() }) {
 	const projection = perspective(FOV_Y, FIELD_ASPECT, 0.1, 20);
-	let posterDirty = true;
+	let canvas = null;
+	let posterCanvas = null;
+	let posterStale = true;
 	let bitmap = null;
 	let gl = null;
 	let renderer = null;
 	let pixels = null;
 
 	function paintPoster() {
+		posterCanvas ??= createCanvas(POSTER_W, POSTER_H);
 		const ctx = posterCanvas.getContext("2d");
 		if (bitmap) {
 			const { sx, sy, sw, sh } = coverRect(bitmap.width, bitmap.height, POSTER_W, POSTER_H);
@@ -234,10 +236,10 @@ export function createSceneSource({ canvas, now = () => performance.now() }) {
 		} else {
 			drawPoster(ctx, POSTER_W, POSTER_H);
 		}
-		posterDirty = true;
 	}
 
 	function render(width, height) {
+		canvas ??= createCanvas(width, height);
 		if (canvas.width !== width) canvas.width = width;
 		if (canvas.height !== height) canvas.height = height;
 		if (!renderer) {
@@ -245,9 +247,10 @@ export function createSceneSource({ canvas, now = () => performance.now() }) {
 			if (!gl) return null;
 			renderer = createRenderer(gl);
 		}
-		if (posterDirty) {
+		if (posterStale) {
+			paintPoster();
 			renderer.uploadPoster(posterCanvas);
-			posterDirty = false;
+			posterStale = false;
 		}
 		const drift = DRIFT * Math.sin(now() / DRIFT_PERIOD_MS);
 		const view = multiply(multiply(rotationX(TILT - drift), rotationY(-drift)), translation(-EYE[0], -EYE[1], -EYE[2]));
@@ -256,8 +259,6 @@ export function createSceneSource({ canvas, now = () => performance.now() }) {
 		gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
 		return pixels;
 	}
-
-	paintPoster();
 
 	const pump = createFramePump({
 		render,
@@ -275,7 +276,7 @@ export function createSceneSource({ canvas, now = () => performance.now() }) {
 		state: () => "ready",
 		setPoster(next) {
 			bitmap = next;
-			paintPoster();
+			posterStale = true;
 		},
 	};
 }
