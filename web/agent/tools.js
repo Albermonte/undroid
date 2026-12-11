@@ -777,11 +777,22 @@ async function probeRestart(deps) {
 	}
 }
 
+const NO_GUEST_SHELL = new Set(["NOT_READY", "ECONNABORTED"]);
+
 function defineLifecycleTools(registry, deps) {
 	let restarting = false;
 
 	const pageRestart = (o) =>
 		restartPage({ gate: deps.gate, sync: deps.sync, reload: deps.reload, defer: deps.defer, ...o });
+
+	const syncGuest = async () => {
+		try {
+			return (await deps.exec("sync")).exitCode === 0;
+		} catch (e) {
+			if (NO_GUEST_SHELL.has(e?.code)) return true;
+			throw e;
+		}
+	};
 
 	registry.define({
 		name: "restart_android",
@@ -832,7 +843,7 @@ function defineLifecycleTools(registry, deps) {
 		needs: "unlocked",
 		consequential: true,
 		ownsGate: true,
-		handler: () => pageRestart({ needSync: true }),
+		handler: () => pageRestart({ needSync: true, syncGuest }),
 	});
 
 	registry.define({
