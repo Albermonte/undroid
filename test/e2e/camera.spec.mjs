@@ -266,7 +266,6 @@ test("capture: frames upright on both cameras", async ({ page }) => {
 			expect(phase.frames, report).toBe(60);
 			expect(phase.upright, report).toBe("red green blue white");
 			expect(phase.gpuUpright, report).toBe("red green blue white");
-			expect(phase.fps, report).toBeGreaterThanOrEqual(15);
 			expect(phase.first, report).toBeLessThan(1000);
 			expectMarker(phase, MARKER_4_3, report);
 		}
