@@ -19,6 +19,9 @@ function setup({ phase = "ready", results = [], bound = true, evdev = undefined,
 	const commands = [];
 	const clock = { t: 1000 };
 	const jobs = createJobs();
+	const picks = [];
+	const sets = [];
+	let hasImage = false;
 	const deps = {
 		exec: async (cmd, opts) => {
 			if (!bound) throw new AgentError("NOT_READY", "no VM yet");
@@ -35,6 +38,14 @@ function setup({ phase = "ready", results = [], bound = true, evdev = undefined,
 		agentEnabled: () => true,
 		quota: async () => ({ usage: 1, quota: 2 }),
 		computer: () => ({ kind: "off", internet: "site", relayDropped: false }),
+		camera: () => ({ source: "scene", state: "idle", stream: null }),
+		cameraSwitch: {
+			picks,
+			pick: (kind) => picks.push(kind),
+			state: () => ({ source: picks.at(-1) ?? "scene", state: "idle", stream: null }),
+		},
+		cameraImage: { sets, set: (bitmap) => (sets.push(bitmap), (hasImage = true)), has: () => hasImage },
+		decodeImage: async (file) => ({ decoded: file.name }),
 		evdev: () => evdev,
 		sleep: async () => {},
 		capture: async (o) => ({ image: "data:image/png;base64,", width: 10, height: 20, scale: 1, o }),
@@ -110,6 +121,55 @@ test("status works in every phase, including idle and locked, before exec is bou
 		for (const key of ["bootId", "bootSecs", "lastError", "mem", "net", "storage"]) assert.ok(key in s, key);
 		assert.deepEqual(s.computer, { link: "off", adbPort: null, internet: "site", relayDropped: false });
 	}
+});
+
+test("status includes the camera", async () => {
+	const { registry } = setup();
+	assert.deepEqual((await registry.call("status")).camera, { source: "scene", state: "idle", stream: null });
+});
+
+test("camera_source picks a source and returns the camera status", async () => {
+	const { registry, deps } = setup({ phase: "idle" });
+	const s = await registry.call("camera_source", { source: "webcam" });
+	assert.deepEqual(deps.cameraSwitch.picks, ["webcam"]);
+	assert.deepEqual(s, { source: "webcam", state: "idle", stream: null });
+});
+
+test("camera_source rejects image when there is none, and bad sources", async () => {
+	const { registry, deps } = setup();
+	await assert.rejects(registry.call("camera_source", { source: "image" }), is("BAD_ARGS"));
+	await assert.rejects(registry.call("camera_source", { source: "mirror" }), is("BAD_ARGS"));
+	await assert.rejects(registry.call("camera_source", {}), is("BAD_ARGS"));
+	assert.deepEqual(deps.cameraSwitch.picks, []);
+});
+
+test("camera_source takes a staged image, removes the upload and picks image", async () => {
+	const { registry, deps } = setup();
+	deps.uploads.set("u1", new File(["png"], "card.png", { type: "image/png" }));
+	await registry.call("camera_source", { source: "image", uploadId: "u1" });
+	assert.deepEqual(deps.cameraImage.sets, [{ decoded: "card.png" }]);
+	assert.equal(deps.uploads.has("u1"), false);
+	assert.deepEqual(deps.cameraSwitch.picks, ["image"]);
+	await registry.call("camera_source", { source: "image" });
+	assert.deepEqual(deps.cameraSwitch.picks, ["image", "image"]);
+});
+
+test("camera_source rejects an unknown upload, a file that is not an image and an image that does not decode", async () => {
+	const { registry, deps } = setup({
+		extra: {
+			decodeImage: async () => {
+				throw new Error("bad data");
+			},
+		},
+	});
+	deps.uploads.set("u1", new File(["x"], "a.apk", { type: "application/vnd.android.package-archive" }));
+	deps.uploads.set("u2", new File(["x"], "broken.png", { type: "image/png" }));
+	await assert.rejects(registry.call("camera_source", { source: "image", uploadId: "u9" }), is("BAD_ARGS"));
+	await assert.rejects(registry.call("camera_source", { source: "image", uploadId: "u1" }), is("BAD_ARGS"));
+	await assert.rejects(registry.call("camera_source", { source: "image", uploadId: "u2" }), is("BAD_ARGS"));
+	assert.equal(deps.uploads.has("u1"), true);
+	assert.deepEqual(deps.cameraSwitch.picks, []);
+	assert.deepEqual(deps.cameraImage.sets, []);
 });
 
 test("status reports the computer link and the adb port to connect to", async () => {

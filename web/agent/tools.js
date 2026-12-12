@@ -13,6 +13,7 @@ import {
 	parseCrashes,
 	parseUiDump,
 	userReady,
+	PRINT_INIT_PID,
 } from "./guest.js";
 import { tap, swipe, pressKey, KEYS, KEYEVENTS, MAX_KEY_CODE, splitText } from "./input.js";
 import { restartPage, setPending, within } from "./lifecycle.js";
@@ -38,6 +39,7 @@ const FREEZE = "/system/bin/toybox fsfreeze -f /data";
 const THAW = "/system/bin/toybox fsfreeze -u /data";
 const FROZEN_BY_SOMEONE_ELSE = /Device or resource busy/;
 const NOT_FROZEN = /Invalid argument/;
+const INIT_LOOKUP_LIMIT_MS = (FREEZE_TIMEOUT_S + HOST_GRACE_S) * 1000;
 const BUILD_LIMIT_MS = (BUILD_READ_S + 2) * 1000;
 const DOWNLOAD_LIMIT_MS = 600_000;
 const RESTART_POLL_MS = 2000;
@@ -54,7 +56,7 @@ export function runInAndroid(deps, cmd, { timeoutS = SHELL_DEFAULTS.timeoutS, ma
 	return deps.queue.run(() => runNow(deps, cmd, timeoutS, maxBytes));
 }
 
-async function runNow(deps, cmd, timeoutS, maxBytes) {
+async function runNow(deps, cmd, timeoutS, maxBytes, initPid = undefined) {
 	const controller = new AbortController();
 	const started = deps.now();
 	let timer;
@@ -65,7 +67,7 @@ async function runNow(deps, cmd, timeoutS, maxBytes) {
 		}, (timeoutS + HOST_GRACE_S) * 1000);
 	});
 	try {
-		const running = deps.exec(inAndroid(cmd, { timeoutS, maxBytes }), { signal: controller.signal });
+		const running = deps.exec(inAndroid(cmd, { timeoutS, maxBytes, initPid }), { signal: controller.signal });
 		running.catch(() => {});
 		const r = await Promise.race([running, hostDeadline]);
 		const stderr = String(r.stderr ?? "");
@@ -125,6 +127,7 @@ async function statusOf(deps) {
 		storage: m.storage,
 		agentTools: deps.agentEnabled(),
 		storageQuota: await deps.quota().catch(() => null),
+		camera: deps.camera(),
 		computer: { link: link.kind, adbPort: link.adbPort ?? null, internet: link.internet, relayDropped: Boolean(link.relayDropped) },
 	};
 }
@@ -133,7 +136,7 @@ export function defineTools(registry, deps) {
 	registry.define({
 		name: "status",
 		description:
-			"The phone's state: phase (idle, loading, kernel, booting, ready, restarting, error, locked), boot id, boot time, screen size in Android pixels, CPUs, memory, network, storage backend, last error, browser storage quota, and the link to this computer's adb helper (computer.link, computer.adbPort for adb connect 127.0.0.1:<adbPort>, computer.internet). Works in every phase.",
+			"The phone's state: phase (idle, loading, kernel, booting, ready, restarting, error, locked), boot id, boot time, screen size in Android pixels, CPUs, memory, network, storage backend, last error, browser storage quota, the camera source and state (camera), and the link to this computer's adb helper (computer.link, computer.adbPort for adb connect 127.0.0.1:<adbPort>, computer.internet). Works in every phase.",
 		inputSchema: schema({}),
 		needs: "any",
 		readOnly: true,
@@ -400,6 +403,7 @@ export function defineTools(registry, deps) {
 
 	defineLifecycleTools(registry, deps);
 	defineInstallTools(registry, deps);
+	defineCameraTools(registry, deps);
 	defineCheckpointTools(registry, deps);
 }
 
@@ -427,11 +431,22 @@ async function buildOutsideQueue(deps) {
 	}
 }
 
-async function thaw(deps) {
+async function androidInitPid(deps) {
+	const controller = new AbortController();
+	const r = await within(deps.exec(PRINT_INIT_PID, { signal: controller.signal }), INIT_LOOKUP_LIMIT_MS, (_, reject) => {
+		controller.abort();
+		reject(new AgentError("TIMEOUT", `Android did not answer within ${INIT_LOOKUP_LIMIT_MS / 1000} s`));
+	});
+	const pid = String(r.stdout ?? "").trim();
+	if (!/^\d+$/.test(pid)) throw new AgentError("NOT_READY", "Android's init is not running yet");
+	return pid;
+}
+
+async function thaw(deps, initPid) {
 	const stillFrozen = (why) => new AgentError("GUEST_ERROR", `could not thaw /data (${why}); Android cannot write to it until you reboot the phone`);
 	let r;
 	try {
-		r = await runNow(deps, THAW, FREEZE_TIMEOUT_S, 4096);
+		r = await runNow(deps, THAW, FREEZE_TIMEOUT_S, 4096, initPid);
 	} catch (e) {
 		throw stillFrozen(e?.message ?? String(e));
 	}
@@ -440,9 +455,10 @@ async function thaw(deps) {
 
 async function exportFrozen(deps) {
 	await deps.exec("command -v fstrim > /dev/null && fstrim /android/data; true").catch(() => {});
+	const initPid = await androidInitPid(deps);
 	let frozenBySomeoneElse = false;
 	try {
-		const frozen = await runNow(deps, FREEZE, FREEZE_TIMEOUT_S, 4096);
+		const frozen = await runNow(deps, FREEZE, FREEZE_TIMEOUT_S, 4096, initPid);
 		if (frozen.exitCode !== 0) {
 			frozenBySomeoneElse = FROZEN_BY_SOMEONE_ELSE.test(frozen.stderr);
 			throw new AgentError("GUEST_ERROR", `could not freeze /data: ${(frozen.stderr || frozen.stdout).trim() || `exit ${frozen.exitCode}`}`);
@@ -451,7 +467,7 @@ async function exportFrozen(deps) {
 			reject(new AgentError("GUEST_ERROR", "the disk export did not finish within 300 s")),
 		);
 	} finally {
-		if (!frozenBySomeoneElse) await thaw(deps);
+		if (!frozenBySomeoneElse) await thaw(deps, initPid);
 	}
 }
 
@@ -722,6 +738,49 @@ function defineInstallTools(registry, deps) {
 	});
 }
 
+const CAMERA_SOURCES = ["scene", "webcam", "image"];
+
+function stagedImage(deps, uploadId) {
+	const file = deps.uploads.get(uploadId);
+	if (!file) throw new AgentError("BAD_ARGS", `no upload "${uploadId}"; call uploads`);
+	if (!file.type.startsWith("image/")) throw new AgentError("BAD_ARGS", `upload "${uploadId}" is not an image`);
+	return file;
+}
+
+function defineCameraTools(registry, deps) {
+	registry.define({
+		name: "camera_source",
+		description:
+			"Choose what Android's camera shows: scene (a virtual room), webcam (the browser's camera; the browser may ask for permission) or image (a staged image/* upload, passed as uploadId, or the last one). Returns the camera status: source, state (idle, streaming, asking, denied, unavailable) and the stream's size.",
+		inputSchema: schema(
+			{ source: { type: "string", enum: CAMERA_SOURCES }, uploadId: { type: "string", maxLength: 32 } },
+			["source"],
+		),
+		needs: "any",
+		check: ({ source, uploadId }) => {
+			if (uploadId !== undefined) stagedImage(deps, uploadId);
+			else if (source === "image" && !deps.cameraImage.has()) {
+				throw new AgentError("BAD_ARGS", "no image yet; stage one on #agent-upload and pass its uploadId");
+			}
+		},
+		handler: async ({ source, uploadId }) => {
+			if (uploadId !== undefined) {
+				const file = stagedImage(deps, uploadId);
+				let bitmap;
+				try {
+					bitmap = await deps.decodeImage(file);
+				} catch (e) {
+					throw new AgentError("BAD_ARGS", `could not read "${file.name}" as an image: ${e?.message || e}`);
+				}
+				deps.cameraImage.set(bitmap);
+				deps.uploads.delete(uploadId);
+			}
+			deps.cameraSwitch.pick(source);
+			return deps.cameraSwitch.state();
+		},
+	});
+}
+
 async function probeRestart(deps) {
 	try {
 		const r = await runNow(deps, RESTART_PROBE, 20, 4096);
@@ -732,11 +791,22 @@ async function probeRestart(deps) {
 	}
 }
 
+const NO_GUEST_SHELL = new Set(["NOT_READY", "ECONNABORTED"]);
+
 function defineLifecycleTools(registry, deps) {
 	let restarting = false;
 
 	const pageRestart = (o) =>
 		restartPage({ gate: deps.gate, sync: deps.sync, reload: deps.reload, defer: deps.defer, ...o });
+
+	const syncGuest = async () => {
+		try {
+			return (await deps.exec("sync")).exitCode === 0;
+		} catch (e) {
+			if (NO_GUEST_SHELL.has(e?.code)) return true;
+			throw e;
+		}
+	};
 
 	registry.define({
 		name: "restart_android",
@@ -787,7 +857,7 @@ function defineLifecycleTools(registry, deps) {
 		needs: "unlocked",
 		consequential: true,
 		ownsGate: true,
-		handler: () => pageRestart({ needSync: true }),
+		handler: () => pageRestart({ needSync: true, syncGuest }),
 	});
 
 	registry.define({

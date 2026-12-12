@@ -352,6 +352,7 @@
   .agent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
   .computer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
   .computer .v { flex: 1 1 100%; overflow-wrap: anywhere; }
+  #camera-status { flex: 1 1 100%; }
   .computer-pair { display: flex; gap: 6px; flex: 1 1 240px; min-width: 0; }
   .computer-pair[hidden] { display: none; }
   .note { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
@@ -590,6 +591,17 @@
         <span id="px-custom" class="v" hidden></span>
         <span class="k">Storage</span>
         <span id="chip-store" class="v">Checking…</span>
+        <span class="k" id="k-camera">Camera</span>
+        <div id="camera" class="acts" role="group" aria-labelledby="k-camera">
+          <div id="chip-camera" class="seg" role="group" aria-labelledby="k-camera">
+            <button type="button" data-camera="scene" title="A virtual room (default)">Scene</button>
+            <button type="button" data-camera="webcam" title="This browser's camera; the browser may ask for permission">Webcam</button>
+            <button type="button" data-camera="image" title="A still image from this device">Image</button>
+          </div>
+          <button id="camera-pick" class="ghost" type="button">Choose image…</button>
+          <input id="camera-file" type="file" accept="image/*" hidden>
+          <span id="camera-status" class="v" aria-live="polite"></span>
+        </div>
         <span class="k" id="k-agent">Agent tools</span>
         <div class="agent">
           <div id="chip-agent" class="seg" role="group" aria-labelledby="k-agent">

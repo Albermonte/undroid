@@ -34,6 +34,12 @@ import { openStore } from "./agent/checkpoint-store.js";
 import { readHeader } from "./agent/checkpoint-file.js";
 import { createInstaller } from "./agent/install.js";
 import { mountAgentUi } from "./agent/ui.js";
+import { createCameraSwitch } from "./camera/switch.js";
+import { createImageSource } from "./camera/image.js";
+import { mountCameraUi } from "./camera/ui.js";
+import { createSceneSource } from "./camera/scene.js";
+import { convertFrame } from "./camera/convert.js";
+import { createTrackGrabber, createWebcamSource } from "./camera/webcam.js";
 import { createComputerLink } from "./computer/link.js";
 import { localNetworkPermission, mountComputerUi } from "./computer/ui.js";
 import { beforeCutoff, cachedPieces, callOutcome, createPhaseClock, createRelayWatch, createToolTally, createTracker, healthProps, imageCacheProps, probeGpuClass, sendWithin } from "./session-facts.js";
@@ -870,6 +876,50 @@ const registry = createRegistry({
 	},
 	onReject: ({ name, via, code }) => toolTally.record({ tool: name, via, outcome: "rejected", code }),
 });
+const createCameraCanvas = (width, height) => new OffscreenCanvas(width, height);
+const cameraImage = createImageSource({ createCanvas: createCameraCanvas });
+const cameraScene = createSceneSource({ createCanvas: createCameraCanvas, now: () => performance.now() });
+const cameraGrabber = createTrackGrabber({ createVideo: () => document.createElement("video"), createCanvas: createCameraCanvas });
+const cameraWebcam = createWebcamSource({
+	mediaDevices: { getUserMedia: async (constraints) => navigator.mediaDevices.getUserMedia(constraints) },
+	grab: cameraGrabber.grab,
+	release: cameraGrabber.release,
+	convert: convertFrame,
+	setInterval: (fn, ms) => setInterval(fn, ms),
+	clearInterval: (id) => clearInterval(id),
+});
+const cameraStill = {
+	set: (bitmap) => {
+		cameraScene.setPoster(bitmap);
+		cameraImage.setImage(bitmap);
+	},
+	has: () => cameraImage.hasImage(),
+};
+const decodeImage = (file) => createImageBitmap(file);
+const CAMERA_KEY = "undroid.camera.source";
+const CAMERA_SOURCES = ["scene", "webcam", "image"];
+let renderCamera;
+let savedCameraSource = (() => {
+	try {
+		const v = local?.getItem(CAMERA_KEY) ?? null;
+		return CAMERA_SOURCES.includes(v) ? v : null;
+	} catch {
+		return null;
+	}
+})();
+const cameraSwitch = createCameraSwitch({
+	sources: { image: cameraImage, scene: cameraScene, webcam: cameraWebcam },
+	initial: savedCameraSource && savedCameraSource !== "image" ? savedCameraSource : "scene",
+	onChange: (status) => {
+		if (status.source !== savedCameraSource) {
+			savedCameraSource = status.source;
+			try {
+				local?.setItem(CAMERA_KEY, status.source);
+			} catch {}
+		}
+		renderCamera?.(status);
+	},
+});
 let renderComputer;
 const computer = createComputerLink({
 	WebSocket,
@@ -894,6 +944,10 @@ defineTools(registry, {
 		return e ? { usage: e.usage ?? 0, quota: e.quota ?? 0 } : null;
 	},
 	computer: () => computer.state(),
+	camera: () => cameraSwitch.state(),
+	cameraSwitch,
+	cameraImage: cameraStill,
+	decodeImage,
 	evdev:() => boundVm?.evdev,
 	sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 	capture: (o) => (boundCapture ? boundCapture(o) : Promise.reject(new AgentError("NOT_READY", "the screen is not there yet"))),
@@ -927,6 +981,16 @@ if (computerRoot) {
 			else location.reload();
 		},
 	});
+}
+const cameraRoot = document.getElementById("camera");
+if (cameraRoot) {
+	renderCamera = mountCameraUi({
+		root: cameraRoot,
+		cameraSwitch,
+		cameraImage: cameraStill,
+		decodeImage,
+	});
+	renderCamera(cameraSwitch.state());
 }
 renderComputer?.(computer.state());
 const linkComputer = () => computer.atBoot({ timeoutMs: 1500 });
@@ -1200,6 +1264,7 @@ async function main() {
 		worker: true,
 		gl: true,
 		gpu: true,
+		camera: cameraSwitch,
 		shm: useWayland,
 		display: { width: screenSize.width, height: screenSize.height },
 		...(relay ? { net: { kind: "net", backend: { kind: "wisp", servers: relay } } } : {}),

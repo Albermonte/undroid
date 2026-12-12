@@ -132,6 +132,37 @@ test("restartPage with a failed sync leaves no marker, reopens the gate and does
 	assert.equal(o.gate.closed, false);
 });
 
+test("restartPage waits for the guest's sync before it writes the disks", async () => {
+	const { o, order, runDeferred } = restartOptions();
+	const guest = deferred();
+	const result = restartPage({ ...o, syncGuest: () => guest.promise });
+	await flush();
+	assert.deepEqual(order, []);
+	guest.resolve(true);
+	assert.deepEqual(await result, { reloading: true });
+	runDeferred();
+	assert.deepEqual(order, ["sync", "mark", "reload"]);
+});
+
+test("restartPage with a failed guest sync leaves no marker, reopens the gate and does not reload", async (t) => {
+	for (const syncGuest of [async () => false, async () => Promise.reject(new Error("exec failed"))]) {
+		const { o, order, runDeferred } = restartOptions();
+		await assert.rejects(restartPage({ ...o, syncGuest }), (e) => e instanceof AgentError && e.code === "GUEST_ERROR" && /could not write the disk/.test(e.message));
+		runDeferred();
+		assert.deepEqual(order, []);
+		assert.equal(o.gate.closed, false);
+	}
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const stuck = restartOptions();
+	const failed = assert.rejects(restartPage({ ...stuck.o, syncGuest: () => new Promise(() => {}) }), is("GUEST_ERROR"));
+	await flush();
+	t.mock.timers.tick(30_000);
+	await failed;
+	stuck.runDeferred();
+	assert.equal(stuck.o.gate.closed, false);
+	assert.deepEqual(stuck.order, []);
+});
+
 test("restartPage for a reset goes on when sync fails", async () => {
 	const { o, order, runDeferred } = restartOptions({ needSync: false, sync: async () => false });
 	assert.deepEqual(await restartPage(o), { reloading: true });
@@ -259,6 +290,7 @@ function setup({ phase = "ready", exec = undefined } = {}) {
 		agentEnabled: () => true,
 		quota: async () => null,
 		computer: () => ({ kind: "off", internet: "site", relayDropped: false }),
+		camera: () => ({ source: "scene", state: "idle", stream: null }),
 		evdev: () => undefined,
 		sleep: async (ms) => {
 			clock.t += ms;
@@ -296,6 +328,36 @@ test("reboot syncs and reloads without a marker", async () => {
 	assert.deepEqual(await registry.call("reboot", {}), { reloading: true });
 	assert.equal(local.map.size, 0);
 	assert.deepEqual(ui, [["reload"]]);
+});
+
+test("reboot runs the guest's sync before it writes the disks, and stops when that fails", async () => {
+	const order = [];
+	const exec = async (cmd) => {
+		order.push(cmd);
+		return { exitCode: 0, signal: null, stdout: "", stderr: "" };
+	};
+	const { registry, deps, ui } = setup({ exec });
+	deps.sync = async () => {
+		order.push("disks");
+		return true;
+	};
+	assert.deepEqual(await registry.call("reboot", {}), { reloading: true });
+	assert.deepEqual(order, ["sync", "disks"]);
+	assert.deepEqual(ui, [["reload"]]);
+
+	const failing = setup({ exec: async () => ({ exitCode: 1, signal: null, stdout: "", stderr: "sync: I/O error" }) });
+	await assert.rejects(failing.registry.call("reboot", {}), is("GUEST_ERROR"));
+	assert.deepEqual(failing.ui, []);
+	assert.equal(failing.gate.closed, false);
+});
+
+test("reboot skips the guest's sync before Android has a shell and after the kernel exits", async () => {
+	const noShell = [new AgentError("NOT_READY", "Android has not started yet"), Object.assign(new Error("kwtty: the kernel exited"), { code: "ECONNABORTED" })];
+	for (const error of noShell) {
+		const { registry, ui } = setup({ phase: "kernel", exec: async () => Promise.reject(error) });
+		assert.deepEqual(await registry.call("reboot", {}), { reloading: true });
+		assert.deepEqual(ui, [["reload"]]);
+	}
 });
 
 function restartExec(polls) {

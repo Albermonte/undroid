@@ -83,6 +83,7 @@ if [ -f $A/vendor/etc/init/redroid.common.rc ]; then
 	for e in /dev/input/event*; do
 		[ -c "$e" ] && chown 0:1004 "$e" && chmod 0660 "$e"
 	done
+	[ -c /dev/video0 ] && chown 1000:1006 /dev/video0 && chmod 0660 /dev/video0
 	# Sound: the page plays the sound card (kwsnd) with Web Audio. redroid's
 	# primary audio HAL plays nothing; audio_hw.c (docker/audio) plays the
 	# card's OSS device, which audioserver opens through the audio group

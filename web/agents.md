@@ -64,8 +64,8 @@ multiply its pixel coordinates by its `scale` to get display pixels.
 | `error` | Boot failed; `lastError` says why. |
 | `locked` | Another tab of this site owns the phone's data. |
 
-Each tool needs a phase. `status`, `wait_ready`, `job`, `uploads` and
-`checkpoint_list` work at any time. `screenshot` and `restart_android`
+Each tool needs a phase. `status`, `wait_ready`, `job`, `uploads`,
+`camera_source` and `checkpoint_list` work at any time. `screenshot` and `restart_android`
 need the kernel. `reboot`, `factory_reset`, `checkpoint_restore`,
 `checkpoint_delete` and `checkpoint_download` work in a tab that owns the
 data, also after an error. The other tools need `ready`. A tool called too
@@ -115,8 +115,34 @@ To give the page a file from the agent's computer, set it on the
 `#agent-upload` input (Chrome DevTools MCP: `upload_file`; Playwright MCP:
 `browser_file_upload`). The input only stages files. `uploads()` lists
 them with an `uploadId`, name and size; pass the `uploadId` to
-`install_apk` or `checkpoint_restore`. Staged files stay in memory until they are used or
+`install_apk`, `checkpoint_restore` or `camera_source`. Staged files stay in memory until they are used or
 the page reloads.
+
+## Camera
+
+Android's camera (both the back and the front one) shows what the page
+feeds it: a virtual `scene`, the browser's `webcam`, or an `image`.
+
+- `camera_source({ source })` picks `scene`, `webcam` or `image` and
+  returns the camera status. For `image`, pass `uploadId` of a staged
+  `image/*` file to use it; without one, the last image is used, and the
+  call fails with `BAD_ARGS` if there is none. The image is decoded and
+  the upload is removed from `uploads()`. It also replaces the poster in
+  the scene until the page reloads. The default poster is a QR code for
+  `https://undroid.run`, which scanner apps read.
+- `status().camera` is `{ source, state, stream }`. `state` is `idle` (no
+  app has the camera open), `streaming`, `asking` (waiting for the
+  webcam permission), `denied` or `unavailable` (no webcam found). While
+  the webcam is `asking`, `denied` or `unavailable` the guest sees the
+  scene instead. `stream` is `{ width, height, fps, format }` while an
+  app streams, else `null`.
+- While an app streams, `camera_source({ source: "webcam" })` on a
+  `denied` or `unavailable` webcam asks the browser again. Use it after
+  the person allows the camera in the site settings or plugs one in.
+
+Picking `webcam` needs no confirmation. Where the site already has camera
+permission, an agent can open a camera app and screenshot the webcam
+without any prompt. Pick it only when the person asked for it.
 
 ## Device controls
 

@@ -18,6 +18,8 @@ export function sq(s) {
 
 const FIND_INIT = `IPID=$(ps -o pid,args | awk '$2 == "/system/bin/init" && $3 == "second_stage" {print $1; exit}')`;
 
+export const PRINT_INIT_PID = `${FIND_INIT}; echo "$IPID"`;
+
 export const CLASSPATH_FILE = "/android/data/system/environ/classpath";
 
 // lock_settings verify without --old refuses a user that has a PIN, pattern or password with this
@@ -51,9 +53,9 @@ export const ANDROID_ENV = [
 	classpathEnv(CLASSPATH_FILE),
 ].join(" ");
 
-export function inAndroid(cmd, { timeoutS, maxBytes }) {
+export function inAndroid(cmd, { timeoutS, maxBytes, initPid = undefined }) {
 	return [
-		FIND_INIT,
+		initPid === undefined ? FIND_INIT : `IPID=${sq(initPid)}`,
 		`if [ -z "$IPID" ]; then echo ${NOINIT_MARK} >&2; exit ${EXIT_NOINIT}; fi`,
 		`NS=$(command -v nsenter)`,
 		`D=$(mktemp -d) || exit 1`,

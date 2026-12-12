@@ -79,12 +79,18 @@ export function assertReleaseAssets(tag, names, assetNames) {
 
 const gh = (args) => execFileSync("gh", args, { cwd: root, encoding: "utf8" }).trim();
 
-async function publish() {
-	const { required, optional, tv } = siteInputs(readFileSync(join(root, "web/android.js"), "utf8"));
-	const tvHere = tv.filter((name) => existsSync(join(RUN, name)));
-	const missing = [...required, ...(tvHere.length ? tv : [])].filter((name) => !existsSync(join(RUN, name)));
+const TEST_TOOLS = ["camcheck"];
+
+export function releaseNames(androidJs, inRun) {
+	const { required, optional, tv } = siteInputs(androidJs);
+	const tvHere = tv.filter(inRun);
+	const missing = [...required, ...(tvHere.length ? tv : [])].filter((name) => !inRun(name));
 	if (missing.length) throw new Error(`run/ lacks ${missing.join(", ")}`);
-	const names = [...required, ...optional.filter((name) => existsSync(join(RUN, name))), ...tvHere];
+	return [...required, ...optional.filter(inRun), ...tvHere, ...TEST_TOOLS.filter(inRun)];
+}
+
+async function publish() {
+	const names = releaseNames(readFileSync(join(root, "web/android.js"), "utf8"), (name) => existsSync(join(RUN, name)));
 
 	const files = {};
 	for (const name of names) {

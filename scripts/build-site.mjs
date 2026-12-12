@@ -64,6 +64,7 @@ const pageBin = [
 	"relay-notice.js",
 	"session-facts.js",
 	"agent",
+	"camera",
 	"computer",
 	"screen.js",
 	"screen-page.js",

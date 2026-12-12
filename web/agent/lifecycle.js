@@ -5,6 +5,7 @@ import { inAndroid } from "./guest.js";
 
 const BACKENDS = ["opfs", "idb"];
 const SYNC_LIMIT_MS = 10_000;
+const GUEST_SYNC_LIMIT_MS = 30_000;
 const PREPARE_LIMIT_MS = 60_000;
 
 export const pendingKey = (backend) => `undroid:pending:${backend}`;
@@ -71,17 +72,22 @@ export function within(promise, ms, onLate) {
 	return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
-async function synced(sync) {
+async function succeeded(run, ms) {
 	try {
-		return (await within(Promise.resolve().then(() => sync({ timeout: SYNC_LIMIT_MS })), SYNC_LIMIT_MS, (resolve) => resolve(false))) === true;
+		return (await within(Promise.resolve().then(run), ms, (resolve) => resolve(false))) === true;
 	} catch {
 		return false;
 	}
 }
 
+async function written(syncGuest, sync) {
+	if (syncGuest && !(await succeeded(syncGuest, GUEST_SYNC_LIMIT_MS))) return false;
+	return succeeded(() => sync({ timeout: SYNC_LIMIT_MS }), SYNC_LIMIT_MS);
+}
+
 const asGuestError = (e) => (e instanceof AgentError ? e : new AgentError("GUEST_ERROR", e?.message ?? String(e)));
 
-export async function restartPage({ gate, sync, needSync, prepare = undefined, mark = undefined, reload, defer }) {
+export async function restartPage({ gate, sync, needSync, syncGuest = undefined, prepare = undefined, mark = undefined, reload, defer }) {
 	const { drained, running } = await gate.close();
 	try {
 		if (prepare) {
@@ -89,7 +95,7 @@ export async function restartPage({ gate, sync, needSync, prepare = undefined, m
 				reject(new AgentError("GUEST_ERROR", "the browser's storage did not answer within 60 s")),
 			);
 		}
-		if (!(await synced(sync)) && needSync) {
+		if (!(await written(syncGuest, sync)) && needSync) {
 			throw new AgentError("GUEST_ERROR", "could not write the disk; reload the page to reboot anyway, recent changes may be lost");
 		}
 		mark?.();
