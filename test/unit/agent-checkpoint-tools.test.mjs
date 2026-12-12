@@ -6,6 +6,7 @@ import { createReadiness } from "../../web/agent/readiness.js";
 import { defineTools } from "../../web/agent/tools.js";
 import { encodeHeader, readHeader, FORMAT } from "../../web/agent/checkpoint-file.js";
 import { pendingKey } from "../../web/agent/lifecycle.js";
+import { PRINT_INIT_PID } from "../../web/agent/guest.js";
 
 const GIB4 = 4 * 1024 ** 3;
 const DATA = { name: "redroid16-data", version: "preboot-3", size: GIB4 };
@@ -103,9 +104,9 @@ function fakeStore() {
 
 /**
  * @param {{ phase?: string, quota?: { usage: number, quota: number }, usedKiB?: number, exportData?: () => Promise<any>,
- *   freeze?: { hold?: Promise<unknown>, result?: object }, thaw?: { result?: object }, exec?: (cmd: string) => Promise<any> }} [o]
+ *   freeze?: { hold?: Promise<unknown>, result?: object }, thaw?: { result?: object }, exec?: (cmd: string) => Promise<any>, initPid?: Promise<string> }} [o]
  */
-function setup({ phase = "ready", quota = { usage: 0, quota: 100 * GIB4 }, usedKiB = 200_000, exportData = undefined, freeze = {}, thaw = {}, exec = undefined } = {}) {
+function setup({ phase = "ready", quota = { usage: 0, quota: 100 * GIB4 }, usedKiB = 200_000, exportData = undefined, freeze = {}, thaw = {}, exec = undefined, initPid = Promise.resolve("318") } = {}) {
 	const readiness = createReadiness({ now: () => 0, newId: () => "b1" });
 	readiness.set("kernel");
 	readiness.set("booting");
@@ -123,6 +124,7 @@ function setup({ phase = "ready", quota = { usage: 0, quota: 100 * GIB4 }, usedK
 			exec ??
 			(async (cmd) => {
 				commands.push(cmd);
+				if (cmd === PRINT_INIT_PID) return { exitCode: 0, signal: null, stdout: `${await initPid}\n`, stderr: "" };
 				if (cmd.includes("fsfreeze -f")) {
 					order.push("freeze");
 					if (freeze.hold) await freeze.hold;
@@ -270,6 +272,37 @@ test("checkpoint_save thaws /data when the export fails", async (t) => {
 	assert.equal(timedOut.state, "failed", JSON.stringify(timedOut));
 	assert.ok(hostTimeout.order.includes("thaw"));
 	assert.ok(!hostTimeout.order.includes("export"));
+});
+
+test("checkpoint_save finds Android's init before the freeze, so the thaw reads no other process", async () => {
+	const { run, commands } = setup();
+	const job = await run("checkpoint_save", { name: "one" });
+	assert.equal(job.state, "done", JSON.stringify(job.error));
+	const lookup = commands.indexOf(PRINT_INIT_PID);
+	const freeze = commands.findIndex((c) => c.includes("fsfreeze -f"));
+	const thaw = commands.findIndex((c) => c.includes("fsfreeze -u"));
+	assert.ok(lookup >= 0 && lookup < freeze, JSON.stringify({ lookup, freeze }));
+	for (const cmd of [commands[freeze], commands[thaw]]) {
+		assert.ok(cmd.startsWith("IPID='318'\n"));
+		assert.ok(!cmd.includes("ps -o"));
+	}
+});
+
+test("checkpoint_save fails without freezing or thawing when Android's init is not found", async (t) => {
+	const missing = setup({ initPid: Promise.resolve("") });
+	const notReady = await missing.run("checkpoint_save", { name: "one" });
+	assert.equal(notReady.error?.code, "NOT_READY", JSON.stringify(notReady));
+	assert.deepEqual(missing.order, []);
+
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const hung = setup({ initPid: new Promise(() => {}) });
+	const { jobId } = await hung.registry.call("checkpoint_save", { name: "one" });
+	for (let i = 0; i < 20; i++) await flush();
+	t.mock.timers.tick(60_000);
+	for (let i = 0; i < 20; i++) await flush();
+	const job = await hung.deps.jobs.wait(jobId, 0);
+	assert.equal(job.error?.code, "TIMEOUT", JSON.stringify(job));
+	assert.deepEqual(hung.order, []);
 });
 
 test("checkpoint_save fails and says to reboot when /data stays frozen", async () => {

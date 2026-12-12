@@ -22,6 +22,7 @@ import {
 	classpathEnv,
 	NOINIT_MARK,
 	TIMEOUT_MARK,
+	PRINT_INIT_PID,
 	userReady,
 } from "../../web/agent/guest.js";
 
@@ -66,6 +67,11 @@ test("inAndroid builds the script the plan describes", () => {
 	assert.ok(!script.includes("/system/bin/timeout"));
 	execFileSync("sh", ["-n", "-c", script]);
 	execFileSync("sh", ["-n", "-c", inAndroid(`echo 'a' "$B" | grep -c x; exit 4`, { timeoutS: 5, maxBytes: 10 })]);
+});
+
+test("PRINT_INIT_PID prints the pid of Android's second-stage init", () => {
+	const ps = `ps() { echo "PID COMMAND"; echo "1 /init first_stage"; echo "318 /system/bin/init second_stage"; }`;
+	assert.equal(execFileSync("sh", ["-c", `${ps}; ${PRINT_INIT_PID}`], { encoding: "utf8" }), "318\n");
 });
 
 function userReadyWhen(state, credential) {
