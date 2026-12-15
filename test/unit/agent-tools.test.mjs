@@ -123,6 +123,17 @@ test("status works in every phase, including idle and locked, before exec is bou
 	}
 });
 
+test("status answers without the storage quota when the browser never estimates it", async (t) => {
+	const { registry } = setup({ extra: { quota: () => new Promise(() => {}) } });
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const status = registry.call("status");
+	await new Promise((r) => setImmediate(r));
+	t.mock.timers.tick(5000);
+	const s = await status;
+	assert.equal(s.storageQuota, null);
+	assert.equal(s.phase, "ready");
+});
+
 test("status includes the camera", async () => {
 	const { registry } = setup();
 	assert.deepEqual((await registry.call("status")).camera, { source: "scene", state: "idle", stream: null });

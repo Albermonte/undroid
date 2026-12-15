@@ -67,7 +67,23 @@ const colourOf = ({ y, u, v }) => {
 const pixelsOf = (report) =>
 	[...report.matchAll(/^PIX (\d+),(\d+) Y=(\d+) U=(\d+) V=(\d+)$/gm)].map(([, x, y, Y, U, V]) => ({ x: +x, y: +y, y_: +Y, u: +U, v: +V }));
 
-const cameraState = (page) => page.evaluate(async () => (await /** @type {any} */ (window).undroid.status()).camera.state);
+const STATUS_LIMIT_MS = 15_000;
+const LATE = Symbol("late");
+
+const pageLog = (page) =>
+	page.locator("#log").textContent({ timeout: 5000 }).then((text) => (text ?? "").slice(-4000), () => "(page log unreadable)");
+
+async function cameraOf(page) {
+	let timer;
+	const late = new Promise((resolve) => (timer = setTimeout(() => resolve(LATE), STATUS_LIMIT_MS)));
+	const camera = await Promise.race([page.evaluate(async () => (await /** @type {any} */ (window).undroid.status()).camera), late]).finally(() =>
+		clearTimeout(timer),
+	);
+	if (camera === LATE) throw new Error(`status() did not answer within ${STATUS_LIMIT_MS / 1000} s; page log:\n${await pageLog(page)}`);
+	return camera;
+}
+
+const cameraState = async (page) => (await cameraOf(page)).state;
 
 test("kwcam carries the page's Image to the guest", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
@@ -126,7 +142,7 @@ test("webcam frames reach the guest", async ({ baseURL }) => {
 		await page.evaluate(() => /** @type {any} */ (window).undroid.camera_source({ source: "webcam" }));
 		const seen = [];
 		while (!finished) {
-			const camera = await page.evaluate(async () => (await /** @type {any} */ (window).undroid.status()).camera);
+			const camera = await cameraOf(page);
 			seen.push(`${camera.source}:${camera.state}`);
 			await page.waitForTimeout(100);
 		}
@@ -139,9 +155,7 @@ test("webcam frames reach the guest", async ({ baseURL }) => {
 		const colours = /^UNIFORM_COLORS(.*)$/m.exec(report)?.[1] ?? "";
 		console.log(`UNIFORM_COLORS${colours}`);
 		expect(colours.split(" "), report).toEqual(expect.arrayContaining(["magenta", "cyan"]));
-		await expect
-			.poll(() => page.evaluate(async () => (await /** @type {any} */ (window).undroid.status()).camera.state), { timeout: 5000 })
-			.toBe("idle");
+		await expect.poll(() => cameraState(page), { timeout: 5000 }).toBe("idle");
 	} finally {
 		await browser.close();
 	}

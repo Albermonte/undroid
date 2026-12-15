@@ -34,6 +34,7 @@ const ACTIVITY = /^[A-Za-z0-9_.$/]+$/;
 const COMPONENT = /^[A-Za-z0-9_.]+\/[A-Za-z0-9_.$]+$/;
 const EXPORT_LIMIT_MS = 300_000;
 const BUILD_READ_S = 5;
+const QUOTA_LIMIT_MS = 3000;
 const FREEZE_TIMEOUT_S = 30;
 const FREEZE = "/system/bin/toybox fsfreeze -f /data";
 const THAW = "/system/bin/toybox fsfreeze -u /data";
@@ -126,7 +127,7 @@ async function statusOf(deps) {
 		net: m.net,
 		storage: m.storage,
 		agentTools: deps.agentEnabled(),
-		storageQuota: await deps.quota().catch(() => null),
+		storageQuota: await within(deps.quota(), QUOTA_LIMIT_MS, (resolve) => resolve(null)).catch(() => null),
 		camera: deps.camera(),
 		computer: { link: link.kind, adbPort: link.adbPort ?? null, internet: link.internet, relayDropped: Boolean(link.relayDropped) },
 	};
