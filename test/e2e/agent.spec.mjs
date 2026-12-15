@@ -66,23 +66,25 @@ readyTest("a second tab is locked", async ({ page }) => {
 test("the off switch disables calls and is remembered", async ({ page }) => {
 	await page.goto("/?idle=1");
 	await expect(page.locator('[data-agent="on"]')).toHaveAttribute("aria-pressed", "true");
+	await page.getByRole("link", { name: "More settings" }).click();
 	await page.click('[data-agent="off"]');
 	expect(await page.evaluate(() => /** @type {any} */ (window).undroid.status().then(() => "resolved", (e) => String(e.message)))).toMatch(
 		/^DISABLED/,
 	);
-	await page.goto("/?idle=1");
+	await page.reload();
 	await expect(page.locator('[data-agent="off"]')).toHaveAttribute("aria-pressed", "true");
 });
 
 test("turning agent tools off in one tab turns them off in the others", async ({ page, context }) => {
 	await page.goto("/?idle=1");
 	const other = await context.newPage();
-	await other.goto("/?idle=1");
+	await other.goto("/?idle=1#settings");
 	await other.click('[data-agent="off"]');
 	await expect(page.locator('[data-agent="off"]')).toHaveAttribute("aria-pressed", "true");
 	expect(await page.evaluate(() => /** @type {any} */ (window).undroid.status().then(() => "resolved", (e) => String(e.message)))).toMatch(
 		/^DISABLED/,
 	);
+	await page.getByRole("link", { name: "More settings" }).click();
 	await page.click('[data-agent="on"]');
 	await expect(other.locator('[data-agent="on"]')).toHaveAttribute("aria-pressed", "true");
 	expect((await other.evaluate(() => /** @type {any} */ (window).undroid.status())).phase).toBe("idle");
@@ -579,6 +581,7 @@ const saveButton = "#cp-save button[type=submit]";
 const cpItem = (page, name) => page.locator("#cp-list li", { hasText: name });
 
 async function typeName(page, name) {
+	await page.getByRole("link", { name: "Checkpoints" }).click();
 	const field = page.locator("#cp-name");
 	await field.click();
 	await field.fill("");

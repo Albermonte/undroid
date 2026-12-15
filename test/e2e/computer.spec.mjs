@@ -15,7 +15,7 @@ async function helper(baseURL) {
 test("computer: pair, link again after a reload, forget", async ({ page, baseURL }) => {
 	const { bridge, statePath } = await helper(baseURL);
 	try {
-		await page.goto("/?idle=1");
+		await page.goto("/?idle=1#settings");
 		const status = page.locator("#computer-status");
 		await expect(status).toContainText("npx @undroid-run/bridge");
 		await page.locator("#computer-code").fill(bridge.code());
@@ -36,7 +36,7 @@ test("computer: an agent's status call shows the link and the adb port", async (
 	const { bridge } = await helper(baseURL);
 	const linkStatus = () => page.evaluate(() => /** @type {any} */ (window).undroid.status().then((s) => s.computer));
 	try {
-		await page.goto("/?idle=1");
+		await page.goto("/?idle=1#settings");
 		expect(await linkStatus()).toEqual({ link: "off", adbPort: null, internet: "site", relayDropped: false });
 		await page.locator("#computer-code").fill(bridge.code());
 		await page.locator("#computer-link").click();
@@ -52,7 +52,7 @@ test("computer: an agent's status call shows the link and the adb port", async (
 test("computer: a wrong code says so", async ({ page, baseURL }) => {
 	const { bridge } = await helper(baseURL);
 	try {
-		await page.goto("/?idle=1");
+		await page.goto("/?idle=1#settings");
 		await page.locator("#computer-code").fill(`0000-0000@${bridge.wsPort}`);
 		await page.locator("#computer-link").click();
 		await expect(page.locator("#computer-status")).toContainText("did not match");
@@ -96,7 +96,7 @@ test("computer: a dropped link offers Retry, and Retry links again once the help
 	let bridge = await startBridge({ wsPort: 0, adbPort: 0, origins, statePath, adb: null });
 	const { wsPort, adbPort } = bridge;
 	try {
-		await page.goto("/?idle=1");
+		await page.goto("/?idle=1#settings");
 		const status = page.locator("#computer-status");
 		await page.locator("#computer-code").fill(bridge.code());
 		await page.locator("#computer-link").click();

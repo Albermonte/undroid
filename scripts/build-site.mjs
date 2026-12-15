@@ -81,8 +81,13 @@ const pageBin = [
 	"icon-512.png",
 	"fonts",
 ];
+const js = readFileSync(join(page, "android.js"), "utf8");
+const { template, tv } = siteInputs(js);
+const tvHere = tv.filter((name) => existsSync(join(web, name)));
+if (tvHere.length && tvHere.length !== tv.length) throw new Error(`TV needs ${tv.join(" and ")} in ${web}`);
 function hostedPage(html) {
 	let text = html.replaceAll("{{ORIGIN}}", origin);
+	if (!tvHere.length) text = text.replace(/<a href="\/tv\/">[\s\S]*?<\/a>/, "");
 	if (CF_BEACON_TOKEN) {
 		const snippet = `<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${JSON.stringify({ token: CF_BEACON_TOKEN })}'></script>\n`;
 		if (!text.includes("static.cloudflareinsights.com/beacon.min.js"))
@@ -115,11 +120,9 @@ for (const f of ["android.js", "sdk/web.mjs", "sdk/_chunks/core.mjs"]) {
 }
 
 // The kernel, initramfs, /data template, Alpine (the page names its file)
-const js = readFileSync(join(page, "android.js"), "utf8");
 for (const f of ["kernel.wasm", "base.cpio"]) copy(join(web, f), f);
 // Pages files are at most 25 MiB, so the /data template ships as parts
 // (TEMPLATE.0, TEMPLATE.1, ...) with TEMPLATE.json, and the page joins them
-const { template, tv } = siteInputs(js);
 const TEMPLATE_PART = 16 * 1024 * 1024;
 function templateParts(name) {
 	const bytes = readFileSync(join(web, name));
@@ -130,8 +133,6 @@ function templateParts(name) {
 	console.log(`${name}: ${(bytes.length / 1048576).toFixed(1)} MiB in ${parts} parts`);
 }
 templateParts(template);
-const tvHere = tv.filter((name) => existsSync(join(web, name)));
-if (tvHere.length && tvHere.length !== tv.length) throw new Error(`TV needs ${tv.join(" and ")} in ${web}`);
 const distro = /const DISTRO = "\/distros\/([^"]+)"/.exec(js)[1];
 
 // The scripts the page copies into the guest (its SCRIPTS list)

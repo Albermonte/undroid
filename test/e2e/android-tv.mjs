@@ -77,9 +77,12 @@ try {
 	await setup();
 	await capture("launcher");
 	if (process.argv.includes("--save-template")) await saveTemplate();
-	await keys("ArrowDown", "ArrowLeft", "ArrowLeft", "Enter");
+	for (const key of ["ArrowDown", "ArrowLeft", "ArrowLeft", "Enter"]) {
+		await page.locator(`#remote [data-key="${key}"]`).click();
+		await page.waitForTimeout(600);
+	}
 	await waitActivity("com.android.tv.settings/.MainSettings");
-	await keys("Escape");
+	await page.getByRole("button", { name: "Back", exact: true }).click();
 	await waitActivity(home);
 	await page.setInputFiles("#apk-file", ".build/test.apk");
 	await expect.poll(() => shell("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p app.undroid.testfixture"), { timeout: 120000 }).toContain("app.undroid.testfixture/");
@@ -87,7 +90,7 @@ try {
 	await capture("apps");
 	await keys("Enter");
 	await waitActivity("app.undroid.testfixture/");
-	await keys("Home");
+	await page.getByRole("button", { name: "Home", exact: true }).click();
 	await waitActivity(home);
 	console.log("TV boot, remote navigation, APK launch and Home passed.");
 } finally {

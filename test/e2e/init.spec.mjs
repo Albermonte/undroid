@@ -41,6 +41,7 @@ readyTest("adb on a linked computer reaches adbd", async ({ page, baseURL }) => 
 	const bridge = await startBridge({ wsPort: 0, adbPort: 0, origins: [new URL(baseURL).origin], statePath: join(dir, "bridge.json"), adb: null });
 	const forget = page.locator("#computer-forget");
 	try {
+		await page.getByRole("link", { name: "More settings" }).click();
 		await page.locator("#computer-code").fill(bridge.code());
 		await page.locator("#computer-link").click();
 		await expect(page.locator("#computer-status")).toContainText(`127.0.0.1:${bridge.adbPort}`);

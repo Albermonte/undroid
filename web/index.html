@@ -8,8 +8,8 @@
 <meta name="application-name" content="Undroid">
 <meta name="theme-color" media="(display-mode: standalone)" content="#000000">
 <meta name="theme-color" media="(display-mode: fullscreen)" content="#000000">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#040724">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6fa">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0d22">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="index, follow">
@@ -47,12 +47,12 @@
 		|| window.navigator.standalone === true
 		|| matchMedia("(display-mode: standalone)").matches
 		|| matchMedia("(display-mode: minimal-ui)").matches;
-	if (phone) document.documentElement.classList.add("phone");
+	if (phone && !document.documentElement.hasAttribute("data-android-tv")) document.documentElement.classList.add("phone");
 })();
 (() => {
 	const root = document.documentElement;
 	const key = "undroid-theme";
-	const pageColor = { light: "#ffffff", dark: "#040724" };
+	const pageColor = { light: "#f5f6fa", dark: "#0b0d22" };
 	const apply = (theme) => {
 		if (theme === "light" || theme === "dark") root.dataset.theme = theme;
 		else delete root.dataset.theme;
@@ -99,12 +99,12 @@
 </script>
 <style>
   @font-face {
-    font-family: "Manrope"; font-style: normal; font-weight: 400 500; font-display: swap;
+    font-family: "Manrope"; font-style: normal; font-weight: 400 750; font-display: swap;
     src: url("/fonts/manrope-latin.woff2") format("woff2");
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
   }
   @font-face {
-    font-family: "Manrope"; font-style: normal; font-weight: 400 500; font-display: swap;
+    font-family: "Manrope"; font-style: normal; font-weight: 400 750; font-display: swap;
     src: url("/fonts/manrope-latin-ext.woff2") format("woff2");
     unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
   }
@@ -119,8 +119,6 @@
     unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
   }
 
-  /* Navy and white carry the page, gold is the
-     one highlight (the brackets in the headline) */
   :root {
     color-scheme: light dark;
     --navy: #040724;
@@ -136,7 +134,9 @@
     --gold: #ffb700;
     --gold-100: #ffefc5;
 
-    --page: light-dark(#ffffff, var(--navy));
+    --page: light-dark(#f5f6fa, #0b0d22);
+    --surface: light-dark(white, var(--navy-90));
+    --track: light-dark(#ebedf3, #11142c);
     --ink: light-dark(var(--navy), #ffffff);
     --ink-2: light-dark(var(--navy-70), var(--navy-30));
     --line: light-dark(var(--navy-10), var(--navy-80));
@@ -145,20 +145,20 @@
     --solid-ink: light-dark(#ffffff, var(--navy));
     --solid-hover: light-dark(var(--navy-90), var(--navy-10));
     --underline: light-dark(var(--navy-20), var(--navy-60));
-    --stage: var(--navy);
-    --stage-edge: light-dark(transparent, var(--navy-90));
+    --stage: light-dark(#e4e8f0, #191d39);
+    --stage-edge: light-dark(#ffffffc9, #ffffff14);
 
     --sans: "Manrope", system-ui, Arial, sans-serif;
     --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
     --ease: cubic-bezier(0.16, 1, 0.3, 1);
 
     --gutter: 24px;
-    --gap: 64px;
-    --panel: 460px;
-    --pad-x: clamp(40px, 5vw, 88px);
-    --pad-y: 32px;
+    --gap: clamp(36px, 4vw, 72px);
+    --panel: 404px;
+    --pad-x: clamp(28px, 3.2vw, 64px);
+    --pad-y: 36px;
     --bezel: 10px;
-    --radius: 42px;
+    --radius: 46px;
     --screen-w: 540;
     --screen-h: 960;
   }
@@ -182,34 +182,66 @@
     gap: var(--gap); padding: var(--gutter);
   }
 
+  #viewer {
+    position: sticky; top: var(--gutter); display: flex; flex: none; align-items: center;
+    justify-content: center; gap: var(--gap); height: calc(100dvh - 2 * var(--gutter));
+    --rail: calc(124px + var(--gap)); --switch-height: 0px;
+  }
+  .devices { display: flex; flex-direction: column; gap: 6px; width: 124px; }
+  .devices a {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    min-height: 92px; border-radius: 20px; color: var(--ink-2); text-decoration: none;
+    font: 500 14px/1.3 var(--sans); text-align: center;
+  }
+  .devices svg, #remote svg {
+    width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6;
+    stroke-linecap: round; stroke-linejoin: round; flex: none;
+  }
+  .devices small { display: block; font-size: 12px; }
+  .devices a:hover { background: var(--track); color: var(--ink); }
+  .devices a[aria-current] { color: var(--solid-ink); background: var(--solid); cursor: default; }
+  .devices a[href]:active { transform: translateY(1px); }
+  @media (max-width: 1159px), (max-aspect-ratio: 1/1) {
+    #viewer { flex-direction: column; gap: 12px; --rail: 0px; --switch-height: 76px; }
+    .devices { flex-direction: row; width: 100%; max-width: 520px; gap: 4px; }
+    .devices a { flex: 1; min-height: 64px; gap: 4px; font-size: 13px; }
+    .devices svg { width: 20px; height: 20px; }
+  }
+  @media (min-width: 900px) and (max-width: 1279px) {
+    :root { --gap: 32px; --panel: 388px; --pad-x: 24px; }
+    #viewer { min-width: 320px; }
+  }
+
   /* The stage: a navy frame around the phone, over the brand's stack of
      hexagon layers. The screen is the largest rectangle of the chosen screen's ratio that fits
      beside the column (wide windows) or above it (narrow ones). */
   #stage {
-    position: sticky; top: var(--gutter); flex: none; isolation: isolate; overflow: hidden;
-    padding: var(--pad-y) var(--pad-x); border-radius: 12px; background: var(--stage);
-    box-shadow: inset 0 0 0 1px var(--stage-edge);
+    position: relative; flex: none; isolation: isolate; overflow: hidden;
+    padding: var(--pad-y) var(--pad-x); border-radius: calc(var(--radius) + var(--pad-y));
+    background: linear-gradient(150deg, var(--surface), var(--stage) 85%);
+    box-shadow: inset 0 1px 0 1px var(--stage-edge), 0 18px 44px -26px #04072440;
   }
   #stack { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
   #stack .turn {
     position: absolute; left: 50%; top: 50%; width: 260%; aspect-ratio: 1; margin: -130% 0 0 -130%;
     transform: rotate(-160deg); animation: turn 192s linear calc(var(--n) * 0.4s) infinite; will-change: transform;
   }
-  #stack svg { display: block; width: 100%; height: 100%; overflow: visible; fill: #fff; stroke: #fff; }
+  #stack svg { display: block; width: 100%; height: 100%; overflow: visible; fill: var(--surface); stroke: var(--surface); }
   @keyframes turn { from { transform: rotate(-160deg); } to { transform: rotate(200deg); } }
   html.settled #stack .turn { animation-play-state: paused; }
   @media (prefers-reduced-motion: reduce) { #stack .turn { animation: none; } }
 
   #phone {
-    padding: var(--bezel); border-radius: var(--radius); background: var(--navy-90);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 28px 64px -12px rgba(0, 0, 0, 0.6);
+    padding: var(--bezel); border-radius: var(--radius);
+    background: linear-gradient(125deg, var(--navy-70), #11132a 18%, #090b1e 74%, var(--navy-80));
+    box-shadow: inset 0 0 0 2px #ffffff21, 0 20px 34px -14px #04072466;
   }
   #screen-box {
     position: relative; aspect-ratio: var(--screen-w) / var(--screen-h); background: #000; border-radius: calc(var(--radius) - var(--bezel));
     overflow: hidden; touch-action: none; cursor: default; outline: none;
     height: min(
-      calc(100dvh - 2 * var(--gutter) - 2 * var(--pad-y) - 2 * var(--bezel)),
-      calc((100vw - 2 * var(--gutter) - var(--gap) - var(--panel) - 2 * var(--pad-x) - 2 * var(--bezel)) * var(--screen-h) / var(--screen-w))
+      calc(100dvh - var(--switch-height) - 2 * var(--gutter) - 2 * var(--pad-y) - 2 * var(--bezel)),
+      calc((100vw - 2 * var(--gutter) - var(--rail) - var(--gap) - var(--panel) - 2 * var(--pad-x) - 2 * var(--bezel)) * var(--screen-h) / var(--screen-w))
     );
   }
   #screen-box:focus-visible { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55); }
@@ -228,6 +260,7 @@
   .cover.fading { opacity: 0; filter: blur(10px); pointer-events: none; }
   .cover h2 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 500; letter-spacing: -0.02em; }
   .cover p { margin: 0; color: var(--navy-30); font-size: 14px; max-width: 30ch; text-wrap: balance; }
+  .boot-mark { color: var(--gold); margin-bottom: 12px; flex: none; }
   #boot-note { margin-top: 8px; }
   .bar { width: min(200px, 64%); height: 3px; border-radius: 2px; background: var(--navy-80); overflow: hidden; margin-top: 10px; }
   .bar > i { display: block; height: 100%; width: 100%; background: #fff; border-radius: 2px; transform: translateX(-100%); transition: transform 0.8s var(--ease); }
@@ -287,73 +320,195 @@
   html.phone button.fab { display: flex; }
 
   /* The column */
-  #panel { width: var(--panel); flex: none; align-self: center; display: flex; flex-direction: column; }
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 24px; }
-  .seg.theme button { display: grid; place-items: center; padding: 5px 10px; }
+  #panel { width: var(--panel); flex: none; min-width: 0; }
+  .overview {
+    display: flex; flex-direction: column; gap: 32px; padding-block: 16px;
+  }
+  @media (min-width: 900px) and (aspect-ratio > 1/1) {
+    /* Center the closed panel without changing the scroll destination during the transition. */
+    html:not([data-android-tv]) #panel:not(:has(.secondary :target)) .overview {
+      transform: translateY(max(0px, 50dvh - var(--gutter) - 50%));
+    }
+  }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 36px; }
+  .seg.theme button { display: grid; place-items: center; padding: 7px 10px; }
   .seg.theme svg { display: block; fill: currentColor; }
-  .brand { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 18px; line-height: 1; font-weight: 500; letter-spacing: -0.02em; }
+  .brand { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 23px; line-height: 1; font-weight: 700; letter-spacing: -0.04em; }
   .brand svg { flex: none; }
+  .project-links { display: flex; }
+  .project-links a {
+    display: grid; place-items: center; width: 38px; height: 38px;
+    color: var(--ink-2); border-radius: 50%;
+  }
+  .project-links a:hover { color: var(--ink); background: var(--track); }
   h1 {
-    margin: 0 0 14px; font-size: clamp(40px, 3.6vw, 52px); line-height: 1.08; font-weight: 500; letter-spacing: -0.04em;
+    margin: 0 0 14px; font-size: 44px; line-height: 1.1; font-weight: 650; letter-spacing: -0.04em;
     text-wrap: balance;
   }
   .lede { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.55; }
   noscript.crawl { display: block; margin: 16px 0 0; color: var(--ink-2); font-size: 15px; }
   noscript.crawl img { max-width: 100%; height: auto; border-radius: 12px; margin: 12px 0 0; }
 
-  .how { margin: 20px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+  .how { margin: 16px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
   .how li { display: grid; grid-template-columns: 24px 1fr; gap: 14px; align-items: center; font-size: 15px; color: var(--ink-2); }
   .how li[hidden], .how .coarse { display: none; }
   @media (pointer: coarse) {
     .how .fine { display: none; }
     .how .coarse { display: grid; }
   }
-  .how svg, .install svg, button.light svg { fill: currentColor; flex: none; }
+  .how svg, button.light svg { fill: currentColor; flex: none; }
   .how svg { color: var(--ink); }
   kbd {
     font: 500 12px/1 var(--mono); color: var(--ink); padding: 3px 6px; border-radius: 4px;
     border: 1px solid var(--line); border-bottom-width: 2px;
   }
 
-  .install { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 20px; }
+  .install { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 24px; }
+  .install button:is(.ghost, .primary) {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px;
+    padding: 0 20px; font: 600 15px var(--sans); border-radius: 999px;
+  }
+  .install button.ghost { border-color: var(--underline); }
   button.primary {
-    display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 22px;
-    font: 500 15px var(--sans); letter-spacing: -0.01em; color: var(--solid-ink); background: var(--solid);
+    letter-spacing: -0.01em; color: var(--solid-ink); background: var(--solid);
     border: 0; border-radius: 999px; cursor: pointer;
   }
   html.ui-live button.primary { transition: background-color 0.2s var(--ease); }
   button.primary:hover { background: var(--solid-hover); }
   button.primary:active { transform: translateY(1px); }
   button.primary:disabled { opacity: 0.4; cursor: default; transform: none; background: var(--solid); }
-  .types { margin: 0; font: 400 11px/1.45 var(--mono); color: var(--ink-2); }
-  .types span { display: block; }
-
-  .machine { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
-  .rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 20px; align-items: center; }
-  .k { font: 400 12px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); }
-  .seg { display: inline-flex; justify-self: start; padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
+  .controls, .machine, .checkpoints, #guide {
+    background: var(--surface); border-radius: 22px;
+    box-shadow: 0 1px 3px #0407240a, 0 8px 24px -12px #0407241c;
+  }
+  .rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 20px; align-items: center; }
+  .k { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; color: var(--ink-2); }
+  .quick { padding: 18px 22px; gap: 12px 18px; }
+  .quick .k { color: var(--ink); font-size: 15px; }
+  .quick .k svg { color: var(--ink-2); }
+  .rows > :not(.k) { justify-self: end; }
+  .quick #px-custom { grid-column: 2; overflow-wrap: anywhere; }
+  .quick #screen-pick { field-sizing: content; min-width: 106px; }
+  #k-px:has(+ [hidden]) { display: none; }
+  .seg { display: inline-flex; padding: 3px; background: var(--track); border-radius: 999px; }
   .seg button {
-    font: 500 13px/1 var(--mono); color: var(--ink-2); background: transparent; border: 0; border-radius: 999px;
-    padding: 6px 12px; cursor: pointer;
+    font: 600 13px/1 var(--sans); color: var(--ink-2); background: transparent; border: 0; border-radius: 999px;
+    padding: 8px 14px; cursor: pointer;
   }
   html.ui-live .seg button { transition: background-color 0.2s var(--ease), color 0.2s var(--ease); }
-  .seg button:hover { background: var(--hover); color: var(--ink); }
+  .seg button:hover { background: var(--surface); color: var(--ink); }
   .seg button[aria-pressed="true"] { background: var(--solid); color: var(--solid-ink); cursor: default; }
+  .seg button:disabled { opacity: 0.55; cursor: default; }
   .seg[hidden] { display: none; }
-  .pick {
-    justify-self: start; max-width: 100%; height: 30px; padding: 0 10px;
-    font: 500 13px/1 var(--mono); color: var(--ink); background: var(--page);
-    border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
+  .quick .seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; }
+  .quick .seg:has([aria-pressed="true"])::before {
+    content: ""; position: absolute; inset: 3px 50% 3px 3px; border-radius: inherit; background: var(--solid);
   }
-  .pick:hover { background: var(--hover); }
+  .quick .seg:has(:last-child[aria-pressed="true"])::before { transform: translateX(100%); }
+  .quick .seg button { position: relative; }
+  .quick .seg button[aria-pressed="true"] { background: transparent; }
+  .pick {
+    justify-self: start; max-width: 100%; height: 36px; padding: 0 10px;
+    font: 600 13px/1 var(--sans); color: var(--ink); background: var(--track);
+    border: 1px solid transparent; border-radius: 999px; cursor: pointer;
+  }
+  .pick:hover { border-color: var(--underline); }
   .pick:focus-visible { outline-offset: 1px; }
   .seg button:focus-visible { outline-offset: 1px; border-radius: 999px; }
-  .v { font: 500 13px/1.4 var(--mono); color: var(--ink); }
-  .agent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
-  .computer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-  .computer .v { flex: 1 1 100%; overflow-wrap: anywhere; }
-  #camera-status { flex: 1 1 100%; }
-  .computer-pair { display: flex; gap: 6px; flex: 1 1 240px; min-width: 0; }
+  .v { font: 500 12px/1.5 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+  .shortcuts {
+    display: flex; justify-content: space-between; gap: 8px; align-items: center;
+    border-top: 1px solid var(--line); padding: 4px 20px;
+  }
+  .shortcuts a, .back {
+    display: inline-flex; align-items: center; gap: 4px; min-height: 44px;
+    font-size: 14px; font-weight: 600; text-decoration: none; color: var(--ink-2);
+  }
+  .shortcuts a:hover, .back:hover { color: var(--ink); text-decoration: underline; }
+  .shortcuts svg { transform: rotate(90deg); }
+  .device-actions { grid-column: 1 / -1; width: 100%; display: flex; gap: 8px; margin-top: 4px; }
+  .device-actions button.ghost { flex: 1 0 auto; height: 36px; padding-inline: 8px; border-color: var(--underline); }
+  #dev-reset:enabled { color: light-dark(#a32c32, #ffa7ac); }
+  #dev-reset:enabled:hover { background: light-dark(#fff0f1, #492637); }
+  html:not([data-android-tv]) .secondary { display: grid; }
+  html:not([data-android-tv]) .secondary section { grid-area: 1 / 1; align-self: start; margin-top: 20px; }
+  html:not([data-android-tv]) .secondary section:not(:target) {
+    display: none; pointer-events: none; interactivity: inert;
+  }
+  #panel:has(#settings:target) [href="#settings"],
+  #panel:has(#checkpoints:target) [href="#checkpoints"],
+  #panel:has(#guide:target) [href="#guide"] { color: var(--ink); text-decoration: underline; }
+  .secondary section { padding: 20px 22px 24px; scroll-margin-top: var(--gutter); min-width: 0; }
+  @keyframes reveal-panel {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .controls { animation: reveal-panel 260ms var(--ease); }
+    html.ui-live:has(#app:target, .secondary :target) { scroll-behavior: smooth; }
+    #panel { overflow-anchor: none; }
+    html:not([data-android-tv]) .overview { transition: transform 340ms var(--ease); }
+    html:not([data-android-tv]) .secondary section, dialog.confirm {
+      transition: opacity 180ms ease, transform 320ms var(--ease), display 180ms allow-discrete, overlay 180ms allow-discrete;
+    }
+    html:not([data-android-tv]) .secondary section:target { transition-delay: 70ms; }
+    html:not([data-android-tv]) .secondary section:not(:target), dialog.confirm:not([open]) {
+      opacity: 0; transform: translateY(-12px) scale(0.985);
+      transition-duration: 150ms;
+    }
+    @supports (interpolate-size: allow-keywords) {
+      html:not([data-android-tv]) .secondary section:not(:target) {
+        interpolate-size: allow-keywords; height: 0; overflow: clip;
+        transition: opacity 140ms ease, transform 180ms ease, height 340ms ease-in-out, display 340ms allow-discrete;
+      }
+    }
+    dialog.confirm::backdrop {
+      transition: opacity 180ms ease, display 180ms allow-discrete, overlay 180ms allow-discrete;
+    }
+    dialog.confirm:not([open])::backdrop { opacity: 0; }
+    @starting-style {
+      html:not([data-android-tv]) .secondary section:target, dialog.confirm[open] {
+        opacity: 0; transform: translateY(18px) scale(0.98);
+      }
+      dialog.confirm[open]::backdrop { opacity: 0; }
+    }
+    html.ui-live .quick .seg::before { transition: transform 220ms var(--ease); }
+    html.ui-live .device-actions button.ghost {
+      transition: transform 160ms var(--ease), opacity 200ms ease, background-color 160ms ease, border-color 160ms ease;
+    }
+    .device-actions button.ghost:enabled:hover { transform: translateY(-2px); border-color: currentColor; }
+    .device-actions button.ghost:enabled:active { transform: scale(0.96); }
+    .shortcuts svg, .back svg { transition: transform 220ms var(--ease); }
+    .shortcuts a:is(:hover, :focus-visible) svg { transform: translateY(2px) rotate(90deg); }
+    .back:is(:hover, :focus-visible) svg { transform: translateY(-3px); }
+    #details::details-content {
+      interpolate-size: allow-keywords; height: 0; overflow: clip; opacity: 0;
+      transition: height 260ms var(--ease), opacity 180ms ease, content-visibility 260ms allow-discrete;
+    }
+    #details[open]::details-content { height: auto; opacity: 1; }
+  }
+  .section-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .section-title h2 { margin: 0; font: 650 20px/1.25 var(--sans); letter-spacing: -0.025em; }
+  .back { font-size: 13px; flex: none; }
+  .machine h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  .setting { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .setting-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .setting-status { font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
+  #camera-status { text-align: right; text-wrap: pretty; }
+  #chip-camera { display: flex; margin-top: 10px; }
+  #chip-camera button { flex: 1; }
+  #camera-pick { margin-top: 8px; }
+  #agent-last:not(:empty) { display: block; margin-top: 6px; }
+  #computer-status { margin: 6px 0 10px; text-wrap: pretty; }
+  #computer-status code {
+    display: block; margin-top: 10px; padding: 9px 12px; border-radius: 10px; background: var(--track);
+    color: var(--ink); font: 500 13px/1.5 var(--mono); user-select: all;
+  }
+  .computer-pair { display: flex; gap: 8px; }
+  .computer-pair .field, .computer-pair button.solid { height: 40px; }
+  #computer-link { padding-inline: 20px; }
+  #computer-reboot { height: auto; min-height: 30px; padding-block: 6px; }
+  .setting > .acts:has(button:not([hidden])) { margin-top: 10px; }
   .computer-pair[hidden] { display: none; }
   .note { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
   .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -368,8 +523,6 @@
   button.ghost:active, button.solid:active { transform: translateY(1px); }
   button.ghost:disabled { opacity: 0.4; cursor: default; transform: none; background: transparent; }
   button.ghost.small { height: 26px; padding: 0 10px; font-size: 12px; }
-  .checkpoints { margin-top: 32px; }
-  .checkpoints h2 { margin: 0 0 12px; font: 400 12px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); }
   .cp-save { display: flex; flex-wrap: wrap; gap: 6px; }
   .field {
     flex: 1 1 140px; min-width: 0; height: 30px; padding: 0 12px;
@@ -380,10 +533,10 @@
   @media (pointer: coarse) { .field, .pick { font-size: 16px; } }
   #cp-upload-pick { margin-top: 8px; }
   .cp-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
-  .cp-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; }
+  .cp-list li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px 12px; align-items: center; }
   .cp-name { font-size: 15px; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
   .cp-meta { grid-column: 1; font: 400 11px/1.45 var(--mono); color: var(--ink-2); }
-  .cp-list .acts { grid-column: 2; grid-row: 1 / span 2; }
+  .cp-list .acts { margin-top: 4px; }
   .cp-list li.empty { display: block; font-size: 13px; color: var(--ink-2); }
   dialog.confirm {
     max-width: min(360px, calc(100vw - 32px)); padding: 20px; color: var(--ink); background: var(--page);
@@ -393,9 +546,9 @@
   dialog.confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
   dialog.confirm .acts { justify-content: flex-end; }
 
-  footer { margin-top: 40px; color: var(--ink-2); font-size: 12px; line-height: 1.6; }
+  footer { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 12px; line-height: 1.6; }
   footer p { margin: 0 0 4px; }
-  details { margin-top: 4px; }
+  details { margin-top: 18px; }
   summary { cursor: pointer; width: max-content; font: 400 12px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); }
   summary:hover { color: var(--ink); }
   #log {
@@ -409,14 +562,18 @@
   @media (max-width: 899px), (max-aspect-ratio: 1 / 1) {
     :root { --gutter: 16px; --pad-x: 24px; --pad-y: 24px; }
     #app { flex-direction: column; justify-content: flex-start; gap: 32px; padding-bottom: 40px; }
-    #stage { position: relative; top: 0; width: 100%; display: flex; justify-content: center; }
+    #viewer { position: static; width: 100%; height: auto; }
+    #stage { max-width: 100%; display: flex; justify-content: center; }
     #screen-box {
       height: min(
-        calc(100dvh - 2 * var(--gutter) - 2 * var(--pad-y) - 2 * var(--bezel)),
+        calc(100dvh - var(--switch-height) - 2 * var(--gutter) - 2 * var(--pad-y) - 2 * var(--bezel)),
         calc((100vw - 2 * var(--gutter) - 2 * var(--pad-x) - 2 * var(--bezel)) * var(--screen-h) / var(--screen-w))
       );
     }
-    #panel { width: min(560px, 100%); align-self: auto; }
+    #panel { width: min(500px, 100%); align-self: center; }
+    .overview { padding: 0; gap: 24px; }
+    .top { margin-bottom: 24px; }
+    h1 { font-size: 36px; }
   }
   /* Phones: no bezel, the screen fills the stage */
   @media (max-width: 520px) {
@@ -425,17 +582,182 @@
     #phone { box-shadow: none; background: none; }
     #stack { display: none; }
     #panel { padding: 0 8px; }
-    h1 { font-size: 36px; }
+    #stage { border-radius: 24px; }
+    h1 { font-size: 32px; }
+    .install button:is(.ghost, .primary) { flex: 1; padding-inline: 8px; font-size: 14px; }
+    .quick, .secondary section { padding: 16px; }
+    .shortcuts { gap: 4px; padding-inline: 8px; }
+    .shortcuts a { gap: 2px; font-size: 13px; }
+    .rows { column-gap: 12px; }
     button.fab { display: flex; }
   }
+  @media (max-width: 379px) {
+    .device-actions { gap: 4px; }
+    .device-actions button.ghost { padding-inline: 4px; font-size: 12px; }
+  }
+  @media (pointer: coarse) {
+    .seg button, .pick, button.ghost, .field { min-height: 40px; }
+    .seg.theme button { width: 42px; }
+  }
+  @media (max-width: 389px) {
+    .top { gap: 8px; }
+    .brand { gap: 6px; font-size: 19px; }
+    .brand > svg { width: 24px; height: 24px; }
+    .project-links a { width: 34px; }
+    .seg.theme button { width: 10vw; padding-inline: 6px; }
+  }
   @media (max-width: 359px) {
-    .rows { column-gap: 12px; }
-    .seg button { padding: 6px 7px; }
+    .section-title h2 { font-size: 17px; }
+    .install button:is(.ghost, .primary) { padding-inline: 5px; gap: 5px; }
+    .shortcuts svg, .quick svg { display: none; }
+    .seg button { padding: 6px 10px; }
   }
-  @media (max-width: 420px) {
-    .cp-list li { grid-template-columns: minmax(0, 1fr); }
-    .cp-list .acts { grid-column: 1; grid-row: auto; margin-top: 4px; }
+  /* TV screen, stand and remote */
+  html:not([data-android-tv]) .tv-only, [data-android-tv] .phone-only,
+  [data-android-tv] :is(#screen-pick, #k-px, #chip-px, #apk-fab, .how) { display: none; }
+
+  [data-android-tv] {
+    --bezel: 7px; --radius: 9px;
+    --inset: clamp(20px, 2.5vw, 48px);
+    --remote-gap: clamp(24px, 3vw, 56px);
   }
+  [data-android-tv] #app {
+    flex-direction: column; justify-content: flex-start; align-items: center; gap: 32px;
+    max-width: 1920px; margin: auto; padding-top: 16px;
+  }
+  [data-android-tv] #viewer { position: static; height: auto; width: 100%; flex-direction: column; gap: 16px; }
+  [data-android-tv] .top { width: 100%; margin: 0; }
+  [data-android-tv] .devices { flex-direction: row; justify-content: center; width: auto; max-width: none; gap: 4px; }
+  [data-android-tv] .devices a {
+    flex: auto; flex-direction: row; gap: 8px; font-size: 14px; min-height: 48px; padding: 4px 16px; border-radius: 999px;
+  }
+  [data-android-tv] .devices svg { width: 20px; height: 20px; }
+  [data-android-tv] .devices span { text-align: left; }
+  [data-android-tv] #stage {
+    display: flex; justify-content: center; align-items: center;
+    width: 100%; gap: var(--remote-gap); padding: var(--inset); border-radius: 28px;
+  }
+  [data-android-tv] #stack .turn { animation: none; will-change: auto; }
+  [data-android-tv] #phone {
+    position: relative; flex: 1; min-width: 0; max-width: max(540px, (100dvh - 144px - 2 * var(--inset)) * 16 / 9);
+    padding-bottom: 14px; margin-bottom: 22px;
+    background: linear-gradient(160deg, var(--navy-70), var(--navy-90) 15%, #0c0d19 70%, var(--navy-80));
+    box-shadow: inset 0 0 0 1px #ffffff38, 0 20px 36px -12px #000b;
+  }
+  [data-android-tv] #phone::before, [data-android-tv] #phone::after {
+    content: ""; position: absolute; top: 100%; width: 15%; height: 22px;
+    background: linear-gradient(var(--navy), var(--navy-70));
+    clip-path: polygon(72% 0, 100% 0, 10% 100%, 0 100%, 0 88%);
+  }
+  [data-android-tv] #phone::before { left: 7%; }
+  [data-android-tv] #phone::after { right: 7%; transform: scaleX(-1); }
+  .tv-mark {
+    position: absolute; inset: auto 0 0; text-align: center; color: var(--navy-20);
+    font: 500 9px/14px var(--sans); letter-spacing: 0.06em;
+  }
+  [data-android-tv] #screen-box { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+  [data-android-tv] #drop { border-radius: 4px; }
+  [data-android-tv] #boot h2 { font-size: 24px; }
+  [data-android-tv] .bar { width: min(320px, 70%); }
+  [data-android-tv] #remote {
+    flex: none; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px 12px 24px;
+    border-radius: 80px; background: linear-gradient(115deg, var(--navy-80), var(--navy-90) 55%, #101127);
+    box-shadow: inset 0 1px 2px #ffffff59, 0 12px 24px -8px #0009;
+  }
+  #remote button {
+    display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; padding: 0;
+    font: 500 14px var(--sans); border: none; background: var(--navy); color: white; cursor: pointer;
+  }
+  #remote button:focus-visible { outline-color: white; outline-offset: 1px; }
+  .dpad {
+    display: grid; grid-template-columns: repeat(3, 44px); border-radius: 50%;
+    background: var(--navy); box-shadow: inset 0 2px 6px #0008, 0 1px 1px #ffffff38;
+  }
+  #remote .dpad button { background: transparent; }
+  #remote [data-key="ArrowUp"], #remote [data-key="ArrowDown"] { grid-column: 2; }
+  #remote [data-key="ArrowLeft"] { grid-column: 1; }
+  #remote .dpad [data-key="Enter"] { background: var(--navy-80); box-shadow: inset 0 1px 1px #ffffff40; }
+  .remote-actions { display: flex; justify-content: center; flex-wrap: wrap; width: 104px; gap: 12px; }
+  #remote button:enabled:hover { background: var(--navy-70); }
+  #remote button:enabled:active { background: white; color: var(--navy); transform: translateY(1px); }
+  #remote button:disabled { color: var(--navy-40); cursor: default; }
+  #remote [hidden] { display: none; }
+  #exit-fullscreen { display: none; }
+  #phone:fullscreen #exit-fullscreen {
+    position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 44px; height: 44px;
+    color: white; background: #040724cc; border: 0; border-radius: 50%; cursor: pointer; outline-color: white;
+  }
+  @media (hover: hover) {
+    #phone:fullscreen #exit-fullscreen:not(:hover, :focus-visible) { opacity: 0.45; }
+  }
+  [data-android-tv] #panel { width: min(100%, 520px); align-self: center; }
+  [data-android-tv] .overview { padding: 0; }
+  [data-android-tv] .secondary { display: grid; align-items: start; gap: 20px; margin-top: 24px; }
+  [data-android-tv] :is(#settings, #checkpoints) .back { display: none; }
+  [data-android-tv] .cp-save > * { height: 36px; }
+  .tv-help { margin: 12px 0; line-height: 1.8; color: var(--ink-2); font-size: 15px; }
+  @media (min-width: 960px) {
+    [data-android-tv] #panel { width: min(100%, 1080px); }
+    [data-android-tv] #app { gap: 20px; }
+    [data-android-tv] #stage { padding-block: 20px; }
+    [data-android-tv] #phone { max-width: max(62vw, (100dvh - 302px) * 16 / 9); }
+    [data-android-tv] .overview, [data-android-tv] .secondary { grid-template-columns: 2fr 3fr; column-gap: 32px; }
+    [data-android-tv] .overview { display: grid; align-items: center; }
+    [data-android-tv] .secondary { grid-template-rows: max-content 1fr; }
+    [data-android-tv] #settings { grid-row: span 2; }
+    [data-android-tv] .device-actions { margin-top: 0; }
+    [data-android-tv] .quick { grid-template-columns: repeat(3, max-content max-content); justify-content: space-between; gap: 8px; padding: 14px 20px; }
+    [data-android-tv] .quick .k { gap: 6px; justify-self: end; }
+    [data-android-tv] .quick .k:first-child { justify-self: start; }
+    [data-android-tv] .quick svg { display: none; }
+    [data-android-tv] h1 { font-size: 30px; margin-bottom: 16px; }
+    [data-android-tv] .install { margin-top: 0; }
+    [data-android-tv] .lede { display: none; }
+  }
+  @media (min-width: 1100px) {
+    [data-android-tv] .quick svg { display: block; }
+  }
+  @media (min-width: 960px) and (max-height: 840px) {
+    [data-android-tv] #app { padding-block: 8px; gap: 12px; }
+    [data-android-tv] #viewer { gap: 8px; }
+    [data-android-tv] #stage { padding-block: 12px; }
+    [data-android-tv] #phone { max-width: max(60vw + 16px, (100dvh - 252px) * 16 / 9); }
+    [data-android-tv] h1 { margin-bottom: 10px; }
+    [data-android-tv] .quick { padding-block: 8px; gap: 6px; }
+  }
+  @media (max-height: 500px) and (min-width: 761px) {
+    [data-android-tv] #stage { padding-block: 12px; }
+    [data-android-tv] #phone { max-width: max(540px, (100dvh - 80px) * 16 / 9); }
+  }
+  @media (min-width: 880px) {
+    [data-android-tv] .top { display: grid; grid-template-columns: 1fr auto 1fr; }
+    [data-android-tv] .theme { justify-self: end; }
+  }
+  @media (min-width: 761px) and (max-width: 879px) {
+    [data-android-tv] .top { gap: 8px; }
+    [data-android-tv] .devices a { padding-inline: 6px; }
+  }
+  @media (max-width: 760px) {
+    [data-android-tv] .top { flex-wrap: wrap; gap: 12px 8px; }
+    [data-android-tv] .devices { order: 1; width: 100%; }
+    [data-android-tv] .devices a { flex: 1; padding: 0; flex-direction: column; gap: 4px; min-height: 68px; font-size: 13px; border-radius: 12px; }
+    [data-android-tv] .devices span { text-align: center; }
+    [data-android-tv] #stage { flex-direction: column; gap: 20px; padding: 12px; }
+    [data-android-tv] #phone { width: 100%; max-width: none; flex: none; }
+    [data-android-tv] #remote { flex-direction: row; padding: 12px 20px 12px 12px; }
+    [data-android-tv] .cover { padding: 8px; gap: 6px; overflow: auto; justify-content: safe center; }
+    [data-android-tv] .cover h2, [data-android-tv] #boot h2 { font-size: 16px; }
+    [data-android-tv] .cover p { font-size: 13px; }
+    [data-android-tv] .boot-mark { height: 20px; margin: 0; }
+    [data-android-tv] #boot:has(#boot-note:not([hidden])) .boot-mark { display: none; }
+    [data-android-tv] .bar { flex: none; margin-top: 4px; }
+  }
+
+  [data-android-tv] #phone:fullscreen {
+    display: grid; place-items: center; padding: 0; margin: 0; background: black; border-radius: 0; box-shadow: none;
+  }
+  #phone:fullscreen::before, #phone:fullscreen::after, #phone:fullscreen .tv-mark { display: none; }
+  [data-android-tv] #phone:fullscreen #screen-box { width: min(100vw, 100dvh * 16 / 9); border-radius: 0; box-shadow: none; }
 
   /* Home-screen / pinned PWA: this device is the phone. No chrome, no
      bezel, the Android display fills the webview (Safari's bars are already
@@ -456,10 +778,11 @@
     position: fixed; inset: 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
-  html.phone #app, html.phone #stage, html.phone #phone {
+  html.phone #app, html.phone #viewer, html.phone #stage, html.phone #phone {
     display: block; width: 100%; height: 100%; padding: 0; border-radius: 0; background: #000; box-shadow: none;
   }
-  html.phone #panel, html.phone #stack { display: none; }
+  html.phone #viewer { position: static; }
+  html.phone #panel, html.phone #stack, html.phone .devices { display: none; }
   html.phone #screen-box { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
   html.phone #screen { width: 100%; height: 100%; object-fit: fill; }
 </style>
@@ -473,196 +796,270 @@
 </svg>
 
 <main id="app">
-  <div id="stage">
-    <div id="stack" aria-hidden="true">
-      <div class="turn" style="--n:9"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.4264,-0.9045,0.9045,-0.4264,-500.2,296.7)" fill-opacity="0.0025" stroke-opacity="0.05"/></svg></div>
-      <div class="turn" style="--n:8"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.3837,-0.9235,0.9235,-0.3837,-513.5,273.0)" fill-opacity="0.005" stroke-opacity="0.1"/></svg></div>
-      <div class="turn" style="--n:7"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.3401,-0.9404,0.9404,-0.3401,-525.7,248.7)" fill-opacity="0.0075" stroke-opacity="0.15"/></svg></div>
-      <div class="turn" style="--n:6"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.2957,-0.9553,0.9553,-0.2957,-536.7,223.9)" fill-opacity="0.0125" stroke-opacity="0.2"/></svg></div>
-      <div class="turn" style="--n:5"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.2507,-0.9681,0.9681,-0.2507,-546.6,198.5)" fill-opacity="0.025" stroke-opacity="0.2"/></svg></div>
-      <div class="turn" style="--n:4"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.2052,-0.9787,0.9787,-0.2052,-555.2,172.7)" fill-opacity="0.0375" stroke-opacity="0.2"/></svg></div>
-      <div class="turn" style="--n:3"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.1592,-0.9872,0.9872,-0.1592,-562.7,146.6)" fill-opacity="0.05" stroke-opacity="0.2"/></svg></div>
-      <div class="turn" style="--n:2"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.1128,-0.9936,0.9936,-0.1128,-568.9,120.1)" fill-opacity="0.075" stroke-opacity="0.2"/></svg></div>
-      <div class="turn" style="--n:1"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.0663,-0.9978,0.9978,-0.0663,-573.8,93.4)" fill-opacity="0.1" stroke-opacity="0.2"/></svg></div>
-      <div class="turn" style="--n:0"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.0195,-0.9998,0.9998,-0.0195,-577.5,66.4)" fill-opacity="0.125" stroke-opacity="0.2"/></svg></div>
-    </div>
-    <div id="phone">
-      <div id="screen-box" tabindex="0" aria-label="Android screen">
-        <canvas id="screen" width="540" height="960"></canvas>
-        <div id="wl-stage"></div>
-        <div id="boot" class="cover">
-          <div role="status">
-            <h2 id="boot-stage">Loading emulator…</h2>
-            <p id="boot-note" hidden>Taking longer than usual. Startup can take a few minutes on slower computers.</p>
+  <section id="viewer" aria-label="Emulator">
+    <nav class="devices" aria-label="Devices">
+      <a href="/">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="1.5" width="13" height="21" rx="2.5"/><path d="M10 19.5h4M12 4.5h.01"/></svg>
+        <span>Android phone</span>
+      </a>
+      <a href="https://unios.run/">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="1.5" width="14" height="21" rx="3.5"/><path d="M10 4.5h4"/></svg>
+        <span>iOS phone<small>unios.run</small></span>
+      </a>
+      <a href="/tv/">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="4" width="21" height="14" rx="1.5"/><path d="M7 18l-3 3m13-3 3 3"/></svg>
+        <span>Android TV</span>
+      </a>
+    </nav>
+    <div id="stage">
+      <div id="stack" aria-hidden="true">
+        <div class="turn" style="--n:9"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.4264,-0.9045,0.9045,-0.4264,-500.2,296.7)" fill-opacity="0.0025" stroke-opacity="0.05"/></svg></div>
+        <div class="turn" style="--n:8"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.3837,-0.9235,0.9235,-0.3837,-513.5,273.0)" fill-opacity="0.005" stroke-opacity="0.1"/></svg></div>
+        <div class="turn" style="--n:7"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.3401,-0.9404,0.9404,-0.3401,-525.7,248.7)" fill-opacity="0.0075" stroke-opacity="0.15"/></svg></div>
+        <div class="turn" style="--n:6"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.2957,-0.9553,0.9553,-0.2957,-536.7,223.9)" fill-opacity="0.0125" stroke-opacity="0.2"/></svg></div>
+        <div class="turn" style="--n:5"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.2507,-0.9681,0.9681,-0.2507,-546.6,198.5)" fill-opacity="0.025" stroke-opacity="0.2"/></svg></div>
+        <div class="turn" style="--n:4"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.2052,-0.9787,0.9787,-0.2052,-555.2,172.7)" fill-opacity="0.0375" stroke-opacity="0.2"/></svg></div>
+        <div class="turn" style="--n:3"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.1592,-0.9872,0.9872,-0.1592,-562.7,146.6)" fill-opacity="0.05" stroke-opacity="0.2"/></svg></div>
+        <div class="turn" style="--n:2"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.1128,-0.9936,0.9936,-0.1128,-568.9,120.1)" fill-opacity="0.075" stroke-opacity="0.2"/></svg></div>
+        <div class="turn" style="--n:1"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.0663,-0.9978,0.9978,-0.0663,-573.8,93.4)" fill-opacity="0.1" stroke-opacity="0.2"/></svg></div>
+        <div class="turn" style="--n:0"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.0195,-0.9998,0.9998,-0.0195,-577.5,66.4)" fill-opacity="0.125" stroke-opacity="0.2"/></svg></div>
+      </div>
+      <div id="phone">
+        <div id="screen-box" tabindex="0" aria-label="Android screen">
+          <canvas id="screen" width="540" height="960"></canvas>
+          <div id="wl-stage"></div>
+          <div id="boot" class="cover">
+            <svg class="boot-mark" width="54" height="32" viewBox="0 0 54 32" aria-hidden="true">
+              <path fill="currentColor" fill-rule="evenodd" d="M1 30a26 26 0 0 1 52 0Zm13-10a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0Zm21 0a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0Z"/>
+              <path d="m10 2 5 8M44 2l-5 8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+            <div role="status">
+              <h2 id="boot-stage">Starting Android…</h2>
+              <p id="boot-note" hidden>Taking longer than usual. Startup can take a few minutes on slower computers.</p>
+            </div>
+            <div class="bar" aria-hidden="true"><i id="boot-bar"></i></div>
+            <span id="boot-time"></span>
           </div>
-          <div class="bar" aria-hidden="true"><i id="boot-bar"></i></div>
-          <span id="boot-time"></span>
-        </div>
-        <div id="error" class="cover" role="alert" hidden>
-          <h2 id="error-title">Something went wrong</h2>
-          <p id="error-text"></p>
-          <button id="error-reload" class="light" type="button">
-            <svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><path d="M240,56v48a8,8,0,0,1-8,8H184a8,8,0,0,1,0-16H211.4L184.81,71.64l-.25-.24a80,80,0,1,0-1.67,114.78,8,8,0,0,1,11,11.63A95.44,95.44,0,0,1,128,224h-1.32A96,96,0,1,1,195.75,60L224,85.8V56a8,8,0,1,1,16,0Z"/></svg>
-            Reload
+          <div id="error" class="cover" role="alert" hidden>
+            <h2 id="error-title">Something went wrong</h2>
+            <p id="error-text"></p>
+            <button id="error-reload" class="light" type="button">
+              <svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><path d="M240,56v48a8,8,0,0,1-8,8H184a8,8,0,0,1,0-16H211.4L184.81,71.64l-.25-.24a80,80,0,1,0-1.67,114.78,8,8,0,0,1,11,11.63A95.44,95.44,0,0,1,128,224h-1.32A96,96,0,1,1,195.75,60L224,85.8V56a8,8,0,1,1,16,0Z"/></svg>
+              Reload
+            </button>
+          </div>
+          <div id="drop">Drop the app to install it</div>
+          <div id="relay-notice" hidden>
+            <button type="button" aria-label="Dismiss connection notice">Dismiss</button>
+            <span role="status">Undroid's site relay can't reach this Cloudflare address. Use the bridge to connect through your computer.</span>
+            <a href="/bridge.html" target="_blank" rel="noopener">Bridge setup instructions</a>
+          </div>
+          <button id="fdroid-fab" type="button" class="light" data-open-fdroid>F-Droid</button>
+          <div id="apk-status" role="status"></div>
+          <button id="apk-fab" class="fab light" type="button" disabled aria-label="Install app" title="Install app">
+            <svg width="20" height="20" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></svg>
           </button>
         </div>
-        <div id="drop">Drop the app to install it</div>
-        <div id="relay-notice" hidden>
-          <button type="button" aria-label="Dismiss connection notice">Dismiss</button>
-          <span role="status">Undroid's site relay can't reach this Cloudflare address. Use the bridge to connect through your computer.</span>
-          <a href="/bridge.html" target="_blank" rel="noopener">Bridge setup instructions</a>
-        </div>
-        <button id="fdroid-fab" type="button" class="light" data-open-fdroid>F-Droid</button>
-        <div id="apk-status" role="status"></div>
-        <button id="apk-fab" class="fab light" type="button" disabled aria-label="Install app" title="Install app">
-          <svg width="20" height="20" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></svg>
+        <button id="exit-fullscreen" type="button" aria-label="Exit full screen" title="Exit full screen">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h6V4m4 0v6h6m0 4h-6v6m-4 0v-6H4"/></svg>
         </button>
+        <span class="tv-only tv-mark" aria-hidden="true">Undroid</span>
+      </div>
+      <div id="remote" class="tv-only" role="group" aria-label="TV remote">
+        <div class="dpad">
+          <button type="button" disabled data-key="ArrowUp" aria-label="Up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+          <button type="button" disabled data-key="ArrowLeft" aria-label="Left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+          <button type="button" disabled data-key="Enter" title="Select (Enter)">OK</button>
+          <button type="button" disabled data-key="ArrowRight" aria-label="Right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+          <button type="button" disabled data-key="ArrowDown" aria-label="Down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+        <div class="remote-actions">
+          <button type="button" disabled data-key="Escape" aria-label="Back" title="Back (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+          <button type="button" disabled data-key="Home" aria-label="Home" title="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-8 9 8v10H15v-7H9v7H3z"/></svg></button>
+          <button type="button" hidden id="fullscreen" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg></button>
+        </div>
       </div>
     </div>
-  </div>
+  </section>
 
   <aside id="panel">
-    <header>
-      <div class="top">
-        <p class="brand"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#040724"/><rect x="10" y="5" width="12" height="22" rx="2.6" fill="#ffb700"/><rect x="12" y="7.4" width="8" height="14.6" rx="1.1" fill="#040724"/><circle cx="16" cy="24.4" r="1.15" fill="#040724"/></svg>Undroid</p>
-        <div class="seg theme" role="group" aria-label="Theme">
-          <button type="button" data-theme-pick="system" aria-pressed="true" aria-label="Match system" title="Match system"><svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,40H48A24,24,0,0,0,24,64V176a24,24,0,0,0,24,24h72v16H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16H136V200h72a24,24,0,0,0,24-24V64A24,24,0,0,0,208,40ZM48,56H208a8,8,0,0,1,8,8v80H40V64A8,8,0,0,1,48,56ZM208,184H48a8,8,0,0,1-8-8V160H216v16A8,8,0,0,1,208,184Z"/></svg></button>
-          <button type="button" data-theme-pick="light" aria-pressed="false" aria-label="Light" title="Light"><svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><path d="M120,40V16a8,8,0,0,1,16,0V40a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-16-16A8,8,0,0,0,42.34,53.66Zm0,116.68-16,16a8,8,0,0,0,11.32,11.32l16-16a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l16-16a8,8,0,0,0-11.32-11.32l-16,16A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32-11.32ZM48,128a8,8,0,0,0-8-8H16a8,8,0,0,0,0,16H40A8,8,0,0,0,48,128Zm80,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V216A8,8,0,0,0,128,208Zm112-88H216a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16Z"/></svg></button>
-          <button type="button" data-theme-pick="dark" aria-pressed="false" aria-label="Dark" title="Dark"><svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><path d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"/></svg></button>
+    <div class="overview">
+      <div class="intro">
+        <header>
+          <div class="top">
+            <div class="brand"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#040724"/><rect x="10" y="5" width="12" height="22" rx="2.6" fill="#ffb700"/><rect x="12" y="7.4" width="8" height="14.6" rx="1.1" fill="#040724"/><circle cx="16" cy="24.4" r="1.15" fill="#040724"/></svg>Undroid
+              <div class="project-links">
+                <a href="https://x.com/Albermonte1" target="_blank" rel="noopener" aria-label="Albermonte on X (Twitter)" title="@Albermonte1 on X">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.15h3.68l-8.04 9.19L24 22.85h-7.41l-5.8-7.58-6.64 7.58H.47l8.6-9.83L0 1.15h7.6l5.25 6.93zm-1.29 19.5h2.04L6.49 3.24H4.3z"/></svg>
+                </a>
+                <a href="https://github.com/Albermonte/undroid" target="_blank" rel="noopener" aria-label="Undroid on GitHub" title="Undroid on GitHub">
+                  <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.9c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+                </a>
+              </div>
+            </div>
+            <div class="seg theme" role="group" aria-label="Theme">
+              <button type="button" data-theme-pick="system" aria-pressed="true" aria-label="Match system" title="Match system"><svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,40H48A24,24,0,0,0,24,64V176a24,24,0,0,0,24,24h72v16H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16H136V200h72a24,24,0,0,0,24-24V64A24,24,0,0,0,208,40ZM48,56H208a8,8,0,0,1,8,8v80H40V64A8,8,0,0,1,48,56ZM208,184H48a8,8,0,0,1-8-8V160H216v16A8,8,0,0,1,208,184Z"/></svg></button>
+              <button type="button" data-theme-pick="light" aria-pressed="false" aria-label="Light" title="Light"><svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><path d="M120,40V16a8,8,0,0,1,16,0V40a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-16-16A8,8,0,0,0,42.34,53.66Zm0,116.68-16,16a8,8,0,0,0,11.32,11.32l16-16a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l16-16a8,8,0,0,0-11.32-11.32l-16,16A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32-11.32ZM48,128a8,8,0,0,0-8-8H16a8,8,0,0,0,0,16H40A8,8,0,0,0,48,128Zm80,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V216A8,8,0,0,0,128,208Zm112-88H216a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16Z"/></svg></button>
+              <button type="button" data-theme-pick="dark" aria-pressed="false" aria-label="Dark" title="Dark"><svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><path d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"/></svg></button>
+            </div>
+          </div>
+          <h1>Android<span class="tv-only"> TV</span> in your browser</h1>
+          <p class="lede phone-only">Android 16 runs entirely in this tab. Your apps and data stay in this browser.</p>
+          <p class="lede tv-only">Android 16 for TV runs in this tab. Your TV apps and data stay in this browser, separate from your phone.</p>
+          <noscript class="crawl">
+            <p>JavaScript is required to boot the guest. This page runs Android in WebAssembly in your browser, not on a remote emulator.</p>
+            <img src="/og.png" width="1200" height="630" alt="Android 16 running in a phone frame in a web browser">
+          </noscript>
+        </header>
+
+        <div class="install">
+          <button id="apk-pick" class="primary" type="button" disabled title="Install an app: .apk, .apkm, .xapk or .apks (or drop it on the screen)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
+            Install app
+          </button>
+          <button class="ghost" type="button" data-open-fdroid><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>F-Droid apps</button>
+          <input id="apk-file" type="file" accept=".apk,.apkm,.xapk,.apks,application/vnd.android.package-archive" multiple hidden>
+          <input id="agent-upload" type="file" multiple class="agent-upload" aria-label="Files for agent tools">
         </div>
       </div>
-      <h1>Android in your browser</h1>
-      <p class="lede">A real Android 16 system running entirely in this tab, with microG in place of Google Play services, on a Linux kernel compiled to WebAssembly. Nothing to install, no cloud VM: your apps and data are saved in this browser.</p>
-      <noscript class="crawl">
-        <p>JavaScript is required to boot the guest. This page runs Android in WebAssembly in your browser, not on a remote emulator.</p>
-        <img src="/og.png" width="1200" height="630" alt="Android 16 running in a phone frame in a web browser">
-      </noscript>
-    </header>
-
-    <ul class="how">
-      <li class="fine"><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><path d="M56,76a60,60,0,0,1,120,0,8,8,0,0,1-16,0,44,44,0,0,0-88,0,8,8,0,1,1-16,0Zm140,44a27.9,27.9,0,0,0-13.36,3.39A28,28,0,0,0,144,106.7V76a28,28,0,0,0-56,0v80l-3.82-6.13a28,28,0,0,0-48.41,28.17l29.32,50A8,8,0,1,0,78.89,220L49.6,170a12,12,0,1,1,20.78-12l.14.23,18.68,30A8,8,0,0,0,104,184V76a12,12,0,0,1,24,0v68a8,8,0,1,0,16,0V132a12,12,0,0,1,24,0v20a8,8,0,0,0,16,0v-4a12,12,0,0,1,24,0v36c0,21.61-7.1,36.3-7.16,36.42a8,8,0,0,0,3.58,10.73A7.9,7.9,0,0,0,208,232a8,8,0,0,0,7.16-4.42c.37-.73,8.85-18,8.85-43.58V148A28,28,0,0,0,196,120Z"/></svg><span>Click and drag to tap and swipe.</span></li>
-      <li class="coarse"><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><path d="M56,76a60,60,0,0,1,120,0,8,8,0,0,1-16,0,44,44,0,0,0-88,0,8,8,0,1,1-16,0Zm140,44a27.9,27.9,0,0,0-13.36,3.39A28,28,0,0,0,144,106.7V76a28,28,0,0,0-56,0v80l-3.82-6.13a28,28,0,0,0-48.41,28.17l29.32,50A8,8,0,1,0,78.89,220L49.6,170a12,12,0,1,1,20.78-12l.14.23,18.68,30A8,8,0,0,0,104,184V76a12,12,0,0,1,24,0v68a8,8,0,1,0,16,0V132a12,12,0,0,1,24,0v20a8,8,0,0,0,16,0v-4a12,12,0,0,1,24,0v36c0,21.61-7.1,36.3-7.16,36.42a8,8,0,0,0,3.58,10.73A7.9,7.9,0,0,0,208,232a8,8,0,0,0,7.16-4.42c.37-.73,8.85-18,8.85-43.58V148A28,28,0,0,0,196,120Z"/></svg><span>Tap and swipe on the screen.</span></li>
-      <li class="fine"><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,144H32V64H224V192Zm-16-64a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16H200A8,8,0,0,1,208,128Zm0-32a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16H200A8,8,0,0,1,208,96ZM72,160a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16h8A8,8,0,0,1,72,160Zm96,0a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,160Zm40,0a8,8,0,0,1-8,8h-8a8,8,0,0,1,0-16h8A8,8,0,0,1,208,160Z"/></svg><span>Type with your keyboard. <kbd>Esc</kbd> or a right click goes back.</span></li>
-      <li class="fine"><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,16V152h-28.7A15.86,15.86,0,0,0,168,156.69L148.69,176H107.31L88,156.69A15.86,15.86,0,0,0,76.69,152H48V48Zm0,160H48V168H76.69L96,187.31A15.86,15.86,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40ZM90.34,125.66a8,8,0,0,1,11.32-11.32L120,132.69V72a8,8,0,0,1,16,0v60.69l18.34-18.35a8,8,0,0,1,11.32,11.32l-32,32a8,8,0,0,1-11.32,0Z"/></svg><span>Drop an app on the screen to install it.</span></li>
-      <li class="coarse"><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,16V152h-28.7A15.86,15.86,0,0,0,168,156.69L148.69,176H107.31L88,156.69A15.86,15.86,0,0,0,76.69,152H48V48Zm0,160H48V168H76.69L96,187.31A15.86,15.86,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40ZM90.34,125.66a8,8,0,0,1,11.32-11.32L120,132.69V72a8,8,0,0,1,16,0v60.69l18.34-18.35a8,8,0,0,1,11.32,11.32l-32,32a8,8,0,0,1-11.32,0Z"/></svg><span>Install app adds an app from this device.</span></li>
-      <li id="pwa-hint" hidden><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,112v96a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V112A16,16,0,0,1,56,96H80a8,8,0,0,1,0,16H56v96H200V112H176a8,8,0,0,1,0-16h24A16,16,0,0,1,216,112ZM93.66,69.66,120,43.31V136a8,8,0,0,0,16,0V43.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,93.66,69.66Z"/></svg><span>On iPhone: Share, then Add to Home Screen, to keep it on your Home Screen.</span></li>
-    </ul>
-
-    <div class="install">
-      <button id="apk-pick" class="primary" type="button" disabled title="Install an app: .apk, .apkm, .xapk or .apks (or drop it on the screen)">
-        Install app
-        <svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"/></svg>
-      </button>
-      <button class="ghost" type="button" data-open-fdroid>F-Droid apps</button>
-      <input id="apk-file" type="file" accept=".apk,.apkm,.xapk,.apks,application/vnd.android.package-archive" multiple hidden>
-      <input id="agent-upload" type="file" multiple class="agent-upload" aria-label="Files for agent tools">
-      <p class="types"><span>.apk .apkm .xapk .apks</span><span>64-bit ARM (arm64-v8a)</span></p>
+      <div class="controls">
+        <section class="quick rows" aria-label="Quick settings">
+          <span class="k" id="k-screen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h20v14H2zM8 21h8M12 18v3"/></svg>Screen</span>
+          <select id="screen-pick" class="pick" aria-labelledby="k-screen"></select>
+          <span id="px-custom" class="v" hidden></span>
+          <span class="k" id="k-net"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 20h.01"/></svg>Internet</span>
+          <div id="chip-net" class="seg" role="group" aria-labelledby="k-net">
+            <button type="button" data-net="1" title="Internet on">On</button>
+            <button type="button" data-net="0" title="No internet in Android">Off</button>
+          </div>
+          <span class="k" id="k-sound"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></svg>Sound</span>
+          <div id="chip-sound" class="seg" role="group" aria-labelledby="k-sound">
+            <button type="button" data-sound="on" title="Android's sound plays in this tab (default)">On</button>
+            <button type="button" data-sound="off" title="Android's sound is muted">Off</button>
+          </div>
+          <div class="device-actions" role="group" aria-label="Device actions">
+            <button id="dev-restart" class="ghost" type="button" disabled title="Restart Android's system services; the Linux kernel keeps running">Restart Android</button>
+            <button id="dev-reboot" class="ghost" type="button" disabled title="Reload the page and boot again; apps and data are kept">Reboot</button>
+            <button id="dev-reset" class="ghost" type="button" disabled title="Erase this device's apps and data">Factory reset</button>
+          </div>
+        </section>
+        <nav class="shortcuts phone-only" aria-label="Device controls">
+          <a href="#settings">More settings<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+          <a href="#checkpoints">Checkpoints<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+          <a href="#guide">Help<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+        </nav>
+      </div>
     </div>
 
-    <section class="machine" aria-label="Phone settings">
-      <div class="rows">
-        <span class="k" id="k-cpu">CPUs</span>
-        <div id="chip-cpu" class="seg" role="group" aria-labelledby="k-cpu">
-          <button type="button" data-cpus="2" title="2 CPUs">2</button>
-          <button type="button" data-cpus="4" title="4 CPUs (default)">4</button>
+    <div class="secondary">
+      <section class="machine" id="settings" aria-labelledby="settings-title">
+        <div class="section-title"><h2 id="settings-title">More settings</h2><a class="back" href="#app"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6"/></svg>Back to device</a></div>
+        <div class="rows">
+          <span class="k" id="k-cpu">CPUs</span>
+          <div id="chip-cpu" class="seg" role="group" aria-labelledby="k-cpu">
+            <button type="button" data-cpus="2" title="2 CPUs">2</button>
+            <button type="button" data-cpus="4" title="4 CPUs (default)">4</button>
+          </div>
+          <span class="k" id="k-mem">Memory</span>
+          <div id="chip-mem" class="seg" role="group" aria-labelledby="k-mem">
+            <button type="button" data-mem="1024" title="1 GB of RAM for Android, for devices with less memory">1024 MB</button>
+            <button type="button" data-mem="2048" title="2 GB of RAM for Android (default)">2048 MB</button>
+          </div>
+          <span class="k" id="k-px">Pixels</span>
+          <div id="chip-px" class="seg" role="group" aria-labelledby="k-px">
+            <button type="button" data-px="scaled" title="Same size in dp at about 540 pixels wide, faster (default)">Scaled</button>
+            <button type="button" data-px="exact" title="The phone's real pixels and density, slower">Exact</button>
+          </div>
+          <span class="k">Storage</span>
+          <span id="chip-store" class="v">Checking…</span>
         </div>
-        <span class="k" id="k-mem">Memory</span>
-        <div id="chip-mem" class="seg" role="group" aria-labelledby="k-mem">
-          <button type="button" data-mem="1024" title="1 GB of RAM for Android, for devices with less memory">1024 MB</button>
-          <button type="button" data-mem="2048" title="2 GB of RAM for Android (default)">2048 MB</button>
-        </div>
-        <span class="k" id="k-net">Internet</span>
-        <div id="chip-net" class="seg" role="group" aria-labelledby="k-net">
-          <button type="button" data-net="1" title="Internet on (default)">On</button>
-          <button type="button" data-net="0" title="No internet in Android">Off</button>
-        </div>
-        <span class="k" id="k-sound">Sound</span>
-        <div id="chip-sound" class="seg" role="group" aria-labelledby="k-sound">
-          <button type="button" data-sound="on" title="Android's sound plays in this tab (default)">On</button>
-          <button type="button" data-sound="off" title="Android's sound is muted">Off</button>
-        </div>
-        <span class="k" id="k-screen">Screen</span>
-        <select id="screen-pick" class="pick" aria-labelledby="k-screen"></select>
-        <span class="k" id="k-px">Pixels</span>
-        <div id="chip-px" class="seg" role="group" aria-labelledby="k-px">
-          <button type="button" data-px="scaled" title="Same size in dp at about 540 pixels wide, faster (default)">Scaled</button>
-          <button type="button" data-px="exact" title="The phone's real pixels and density, slower">Exact</button>
-        </div>
-        <span id="px-custom" class="v" hidden></span>
-        <span class="k">Storage</span>
-        <span id="chip-store" class="v">Checking…</span>
-        <span class="k" id="k-camera">Camera</span>
-        <div id="camera" class="acts" role="group" aria-labelledby="k-camera">
+        <div id="camera" class="setting">
+          <div class="setting-line">
+            <h3 id="k-camera">Camera</h3>
+            <span id="camera-status" class="setting-status" aria-live="polite"></span>
+          </div>
           <div id="chip-camera" class="seg" role="group" aria-labelledby="k-camera">
             <button type="button" data-camera="scene" title="A virtual room (default)">Scene</button>
             <button type="button" data-camera="webcam" title="This browser's camera; the browser may ask for permission">Webcam</button>
             <button type="button" data-camera="image" title="A still image from this device">Image</button>
           </div>
-          <button id="camera-pick" class="ghost" type="button">Choose image…</button>
+          <button id="camera-pick" class="ghost" type="button" hidden>Change image…</button>
           <input id="camera-file" type="file" accept="image/*" hidden>
-          <span id="camera-status" class="v" aria-live="polite"></span>
         </div>
-        <span class="k" id="k-agent">Agent tools</span>
-        <div class="agent">
-          <div id="chip-agent" class="seg" role="group" aria-labelledby="k-agent">
-            <button type="button" data-agent="on" title="AI agents can control this phone through window.undroid and WebMCP (default)">On</button>
-            <button type="button" data-agent="off" title="Agent tools are off in this browser">Off</button>
+        <div class="setting">
+          <div class="setting-line">
+            <h3 id="k-agent">Agent tools</h3>
+            <div id="chip-agent" class="seg" role="group" aria-labelledby="k-agent">
+              <button type="button" data-agent="on" title="AI agents can control this device through window.undroid and WebMCP (default)">On</button>
+              <button type="button" data-agent="off" title="Agent tools are off in this browser">Off</button>
+            </div>
           </div>
           <span id="agent-last" class="v" aria-live="polite"></span>
         </div>
-        <span class="k" id="k-computer">Computer</span>
-        <div id="computer" class="computer" role="group" aria-labelledby="k-computer">
-          <span id="computer-status" class="v" aria-live="polite"></span>
+        <div id="computer" class="setting" role="group" aria-labelledby="k-computer">
+          <h3 id="k-computer">Computer link</h3>
+          <p id="computer-status" class="setting-status" aria-live="polite"></p>
           <form id="computer-pair" class="computer-pair" hidden>
-            <input id="computer-code" class="field" type="text" inputmode="numeric" maxlength="24" placeholder="Code from @undroid-run/bridge" aria-label="Pairing code from npx @undroid-run/bridge" autocomplete="off" spellcheck="false">
-            <button id="computer-link" class="ghost" type="submit">Link</button>
+            <input id="computer-code" class="field" type="text" inputmode="numeric" maxlength="24" placeholder="Pairing code" aria-label="Pairing code" aria-describedby="computer-status" autocomplete="off" spellcheck="false">
+            <button id="computer-link" class="solid" type="submit">Link</button>
           </form>
-          <button id="computer-retry" class="ghost" type="button" hidden>Retry</button>
-          <button id="computer-reboot" class="ghost" type="button" hidden title="Reload the page and boot again; apps and data are kept">Reboot</button>
-          <button id="computer-forget" class="ghost" type="button" hidden title="This browser and the helper forget each other">Forget</button>
+          <div class="acts">
+            <button id="computer-retry" class="ghost" type="button" hidden>Retry</button>
+            <button id="computer-reboot" class="ghost" type="button" hidden title="Reload the page and boot again; apps and data are kept">Reboot</button>
+            <button id="computer-forget" class="ghost" type="button" hidden title="This browser and the helper forget each other">Forget</button>
+          </div>
         </div>
-        <span class="k" id="k-device">Device</span>
-        <div class="acts" role="group" aria-labelledby="k-device">
-          <button id="dev-restart" class="ghost" type="button" disabled title="Restart Android's system services; the Linux kernel keeps running">Restart Android</button>
-          <button id="dev-reboot" class="ghost" type="button" disabled title="Reload the page and boot again; apps and data are kept">Reboot</button>
-          <button id="dev-reset" class="ghost" type="button" disabled title="Erase this phone's apps and data">Factory reset</button>
-        </div>
-      </div>
-      <p class="note">Changing a setting restarts Android.</p>
-    </section>
+        <p class="note">Changing CPUs, memory, <span class="phone-only">screen size, pixels </span>or internet access restarts Android.</p>
+      </section>
 
-    <section id="checkpoints" class="checkpoints" aria-label="Checkpoints">
-      <h2>Checkpoints</h2>
-      <form id="cp-save" class="cp-save">
-        <input id="cp-name" class="field" type="text" required maxlength="64" placeholder="Name" aria-label="Checkpoint name" autocomplete="off" spellcheck="false">
-        <select id="cp-to" class="pick" aria-label="Where to save it">
-          <option value="browser">In this browser</option>
-          <option value="file">As a file</option>
-        </select>
-        <button class="ghost" type="submit" disabled>Save</button>
-      </form>
-      <button id="cp-upload-pick" class="ghost" type="button" disabled>Restore from file</button>
-      <input id="cp-upload" type="file" accept=".undroid-checkpoint" hidden>
-      <ul id="cp-list" class="cp-list"></ul>
-    </section>
+      <section id="checkpoints" class="checkpoints" aria-label="Checkpoints">
+        <div class="section-title"><h2>Checkpoints</h2><a class="back" href="#app"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6"/></svg>Back to device</a></div>
+        <form id="cp-save" class="cp-save">
+          <input id="cp-name" class="field" type="text" required maxlength="64" placeholder="Name" aria-label="Checkpoint name" autocomplete="off" spellcheck="false">
+          <select id="cp-to" class="pick" aria-label="Where to save it">
+            <option value="browser">In this browser</option>
+            <option value="file">As a file</option>
+          </select>
+          <button class="ghost" type="submit" disabled>Save</button>
+        </form>
+        <button id="cp-upload-pick" class="ghost" type="button" disabled>Restore from file</button>
+        <input id="cp-upload" type="file" accept=".undroid-checkpoint" hidden>
+        <ul id="cp-list" class="cp-list"></ul>
+      </section>
 
-    <footer>
-      <p>Made by <a href="https://x.com/Albermonte1" target="_blank" rel="noopener">@Albermonte</a>. The source is on
-        <a href="https://github.com/Albermonte/undroid" target="_blank" rel="noopener">GitHub</a>.</p>
-      <p>Powered by <a href="https://unkernel.dev" target="_blank" rel="noopener">Unkernel</a>, the awesome project by
-        <a href="https://x.com/_pi0_" target="_blank" rel="noopener">@_pi0_</a>: a Linux kernel compiled to
-        WebAssembly, with GPU rendering through WebGL&nbsp;2. Runs
-        <a href="https://github.com/remote-android/redroid-doc" target="_blank" rel="noopener">redroid</a> 16 with
-        <a href="https://microg.org" target="_blank" rel="noopener">microG</a>. Based on
-        <a href="https://github.com/PycKamil/undroid" target="_blank" rel="noopener">Undroid</a> by <a href="https://x.com/KamilPyc" target="_blank" rel="noopener">@KamilPyc</a>.</p>
-      <p>Android is a trademark of Google LLC. redroid and microG are independent open-source projects; Undroid is not affiliated with Google, redroid or microG.</p>
-      <p>Phone names are trademarks of their owners and only name screen sizes.</p>
-    </footer>
+      <section id="guide" aria-labelledby="guide-title">
+        <div class="section-title"><h2 id="guide-title">How to use Undroid</h2><a class="back" href="#app"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6"/></svg>Back to device</a></div>
+        <ul class="how">
+          <li class="fine"><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><path d="M56,76a60,60,0,0,1,120,0,8,8,0,0,1-16,0,44,44,0,0,0-88,0,8,8,0,1,1-16,0Zm140,44a27.9,27.9,0,0,0-13.36,3.39A28,28,0,0,0,144,106.7V76a28,28,0,0,0-56,0v80l-3.82-6.13a28,28,0,0,0-48.41,28.17l29.32,50A8,8,0,1,0,78.89,220L49.6,170a12,12,0,1,1,20.78-12l.14.23,18.68,30A8,8,0,0,0,104,184V76a12,12,0,0,1,24,0v68a8,8,0,1,0,16,0V132a12,12,0,0,1,24,0v20a8,8,0,0,0,16,0v-4a12,12,0,0,1,24,0v36c0,21.61-7.1,36.3-7.16,36.42a8,8,0,0,0,3.58,10.73A7.9,7.9,0,0,0,208,232a8,8,0,0,0,7.16-4.42c.37-.73,8.85-18,8.85-43.58V148A28,28,0,0,0,196,120Z"/></svg><span>Click and drag to tap and swipe.</span></li>
+          <li class="coarse"><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><path d="M56,76a60,60,0,0,1,120,0,8,8,0,0,1-16,0,44,44,0,0,0-88,0,8,8,0,1,1-16,0Zm140,44a27.9,27.9,0,0,0-13.36,3.39A28,28,0,0,0,144,106.7V76a28,28,0,0,0-56,0v80l-3.82-6.13a28,28,0,0,0-48.41,28.17l29.32,50A8,8,0,1,0,78.89,220L49.6,170a12,12,0,1,1,20.78-12l.14.23,18.68,30A8,8,0,0,0,104,184V76a12,12,0,0,1,24,0v68a8,8,0,1,0,16,0V132a12,12,0,0,1,24,0v20a8,8,0,0,0,16,0v-4a12,12,0,0,1,24,0v36c0,21.61-7.1,36.3-7.16,36.42a8,8,0,0,0,3.58,10.73A7.9,7.9,0,0,0,208,232a8,8,0,0,0,7.16-4.42c.37-.73,8.85-18,8.85-43.58V148A28,28,0,0,0,196,120Z"/></svg><span>Tap and swipe on the screen.</span></li>
+          <li class="fine"><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,144H32V64H224V192Zm-16-64a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16H200A8,8,0,0,1,208,128Zm0-32a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16H200A8,8,0,0,1,208,96ZM72,160a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16h8A8,8,0,0,1,72,160Zm96,0a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,160Zm40,0a8,8,0,0,1-8,8h-8a8,8,0,0,1,0-16h8A8,8,0,0,1,208,160Z"/></svg><span>Type with your keyboard. <kbd>Esc</kbd> or a right click goes back.</span></li>
+          <li class="fine"><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,16V152h-28.7A15.86,15.86,0,0,0,168,156.69L148.69,176H107.31L88,156.69A15.86,15.86,0,0,0,76.69,152H48V48Zm0,160H48V168H76.69L96,187.31A15.86,15.86,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40ZM90.34,125.66a8,8,0,0,1,11.32-11.32L120,132.69V72a8,8,0,0,1,16,0v60.69l18.34-18.35a8,8,0,0,1,11.32,11.32l-32,32a8,8,0,0,1-11.32,0Z"/></svg><span>Drop an app on the screen to install it.</span></li>
+          <li class="coarse"><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,16V152h-28.7A15.86,15.86,0,0,0,168,156.69L148.69,176H107.31L88,156.69A15.86,15.86,0,0,0,76.69,152H48V48Zm0,160H48V168H76.69L96,187.31A15.86,15.86,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40ZM90.34,125.66a8,8,0,0,1,11.32-11.32L120,132.69V72a8,8,0,0,1,16,0v60.69l18.34-18.35a8,8,0,0,1,11.32,11.32l-32,32a8,8,0,0,1-11.32,0Z"/></svg><span>Install app adds an app from this device.</span></li>
+          <li id="pwa-hint" hidden><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,112v96a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V112A16,16,0,0,1,56,96H80a8,8,0,0,1,0,16H56v96H200V112H176a8,8,0,0,1,0-16h24A16,16,0,0,1,216,112ZM93.66,69.66,120,43.31V136a8,8,0,0,0,16,0V43.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,93.66,69.66Z"/></svg><span>On iPhone: Share, then Add to Home Screen, to keep it on your Home Screen.</span></li>
+        </ul>
 
-    <details id="details">
-      <summary>Boot log</summary>
-      <pre id="log"></pre>
-    </details>
+        <p class="note tv-only">Android 16 for TV runs in this tab. The TV has its own apps and data in this browser.</p>
+        <p class="tv-help tv-only">Use the remote or the arrow keys to move. Press <kbd>Enter</kbd> to select, <kbd>Esc</kbd> to go back and <kbd>Home</kbd> for the launcher.</p>
+        <p class="note">Install 64-bit ARM apps (arm64-v8a) from .apk, .apkm, .xapk or .apks files.</p>
+        <p class="note phone-only">Android runs on a Linux kernel compiled to WebAssembly. It uses microG in place of Google Play services.</p>
+
+        <footer>
+          <p>Powered by <a href="https://unkernel.dev" target="_blank" rel="noopener">Unkernel</a>, the awesome project by
+            <a href="https://x.com/_pi0_" target="_blank" rel="noopener">@_pi0_</a>: a Linux kernel compiled to
+            WebAssembly, with GPU rendering through WebGL&nbsp;2. <span class="phone-only">Runs
+            <a href="https://github.com/remote-android/redroid-doc" target="_blank" rel="noopener">redroid</a> 16 with
+            <a href="https://microg.org" target="_blank" rel="noopener">microG</a>.</span><span class="tv-only">Runs LineageOS 23.2 with the redroid vendor image.</span> Based on
+            <a href="https://github.com/PycKamil/undroid" target="_blank" rel="noopener">Undroid</a> by <a href="https://x.com/KamilPyc" target="_blank" rel="noopener">@KamilPyc</a>.</p>
+          <p>Android is a trademark of Google LLC. redroid and microG are independent open-source projects; Undroid is not affiliated with Google, redroid or microG.</p>
+          <p class="phone-only">Phone names are trademarks of their owners and only name screen sizes.</p>
+        </footer>
+
+        <details id="details">
+          <summary>Boot log</summary>
+          <pre id="log"></pre>
+        </details>
+      </section>
+    </div>
 
     <dialog id="confirm-dialog" class="confirm">
       <form method="dialog">

@@ -13,20 +13,20 @@ export async function localNetworkPermission() {
 }
 
 const ERRORS = {
-	format: "Enter the 8-digit code that npx @undroid-run/bridge shows.",
-	code: "That code did not match. Use the code npx @undroid-run/bridge shows now.",
-	locked: "Too many wrong codes. Wait 30 seconds, then use the new code npx @undroid-run/bridge shows.",
+	format: "Enter the 8-digit code from your terminal.",
+	code: "That code did not match. Check the code in your terminal.",
+	locked: "Too many wrong codes. Wait 30 seconds, then enter the new code from your terminal.",
 };
 
 /** @param {LinkState} s */
 function describe(s) {
 	switch (s.kind) {
 		case "linked":
-			return `adb connect 127.0.0.1:${s.adbPort}. Android's internet goes through ${s.internet === "computer" ? "this computer" : "this site"}.`;
+			return `Linked. Android's internet goes through ${s.internet === "computer" ? "this computer" : "this site"}.`;
 		case "linking":
 			return "Linking…";
 		case "no-helper":
-			return "The helper is not running. Start it with npx @undroid-run/bridge.";
+			return "Start the helper in a terminal, then retry.";
 		case "permission":
 			return "Chrome needs your permission to reach the helper on this computer.";
 		case "denied":
@@ -34,13 +34,13 @@ function describe(s) {
 		case "busy":
 			return "Another Undroid tab is linked to this computer.";
 		case "forgotten":
-			return "The computer forgot this browser. Enter a new code from npx @undroid-run/bridge.";
+			return "The computer forgot this browser. Enter a new code from your terminal.";
 		case "lost":
 			return s.relayDropped ? "The link to the computer dropped. Android has no internet until it restarts." : "The link to the computer dropped.";
 		default:
 			return s.relayDropped
 				? "Not linked. Android has no internet until it restarts."
-				: "Not linked. Run npx @undroid-run/bridge on this computer and enter its code.";
+				: "Run this in a terminal, then enter the code.";
 	}
 }
 
@@ -73,6 +73,11 @@ export function mountComputerUi({ link, root, reboot, onPaired = undefined }) {
 	return (s) => {
 		status.textContent = s.error && (s.kind === "off" || s.kind === "forgotten") ? ERRORS[s.error] : describe(s);
 		form.hidden = !(s.kind === "off" || s.kind === "forgotten");
+		if (!form.hidden || s.kind === "no-helper" || s.kind === "linked") {
+			const command = document.createElement("code");
+			command.textContent = s.kind === "linked" ? `adb connect 127.0.0.1:${s.adbPort}` : "npx @undroid-run/bridge";
+			status.append(command);
+		}
 		retry.hidden = !["no-helper", "permission", "denied", "busy", "lost"].includes(s.kind);
 		retry.textContent = s.kind === "permission" ? "Allow" : "Retry";
 		const offerInternet = s.kind === "linked" && s.internet === "site";

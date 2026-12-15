@@ -119,14 +119,14 @@ export function mountAgentUi({ registry, jobs, readiness, store, stage, say }) {
 	}
 
 	async function restore(args, shown) {
-		if (!(await ask(`Replace this phone with "${shown}"? Its current apps and data are replaced.`, "Replace"))) return;
+		if (!(await ask(`Replace this device with "${shown}"? Its current apps and data are replaced.`, "Replace"))) return;
 		await attempt("Restore", () => call("checkpoint_restore", { ...args(), confirm: "replace" }));
 	}
 
 	for (const [id, tool] of DEVICE) {
 		byId(id).addEventListener("click", async () => {
 			if (tool === "factory_reset") {
-				const text = "Erase this phone? Its apps, accounts and data are erased and the starting image is downloaded again. Checkpoints in this browser are kept.";
+				const text = "Erase this device? Its apps, accounts and data are erased and the starting image is downloaded again. Checkpoints in this browser are kept.";
 				if (!(await ask(text, "Erase"))) return;
 				await attempt("Factory reset", () => call(tool, { confirm: "erase" }));
 				return;

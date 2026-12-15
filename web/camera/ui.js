@@ -36,6 +36,7 @@ export function mountCameraUi({ root, cameraSwitch, cameraImage, decodeImage }) 
 	/** @param {CameraStatus} status */
 	function render(status) {
 		for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.camera === status.source));
+		if (pickButton) pickButton.hidden = status.source !== "image";
 		if (statusEl) statusEl.textContent = describe(status);
 	}
 

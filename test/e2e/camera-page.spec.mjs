@@ -195,7 +195,7 @@ const cameraStatus = (page) => page.evaluate(() => /** @type {any} */ (window).u
 const pressed = (page, source) => page.locator(`#chip-camera [data-camera="${source}"]`).getAttribute("aria-pressed");
 
 test("camera row switches live and remembers the source", async ({ page }) => {
-	await page.goto("/?idle=1");
+	await page.goto("/?idle=1#settings");
 	await expect(page.locator("#k-camera")).toHaveText("Camera");
 	expect(await pressed(page, "scene")).toBe("true");
 	await expect(page.locator("#camera-status")).toHaveText("Not in use");
@@ -222,14 +222,21 @@ test("camera row switches live and remembers the source", async ({ page }) => {
 });
 
 test("camera row asks for an image and uses it", async ({ page }) => {
-	await page.goto("/?idle=1");
+	await page.goto("/?idle=1#settings");
+	const change = page.getByRole("button", { name: "Change image" });
+	await expect(change).toBeHidden();
 	const chooser = page.waitForEvent("filechooser");
 	await page.locator('#chip-camera [data-camera="image"]').click();
 	await (await chooser).setFiles({ name: "card.png", mimeType: "image/png", buffer: testCardPng(720, 1280) });
 	await expect.poll(async () => (await cameraStatus(page)).source).toBe("image");
 	expect(await pressed(page, "image")).toBe("true");
+	const replacement = page.waitForEvent("filechooser");
+	await change.click();
+	await (await replacement).setFiles([]);
 	await page.locator('#chip-camera [data-camera="scene"]').click();
+	await expect(change).toBeHidden();
 	await page.locator('#chip-camera [data-camera="image"]').click();
+	await expect(change).toBeVisible();
 	expect((await cameraStatus(page)).source).toBe("image");
 });
 

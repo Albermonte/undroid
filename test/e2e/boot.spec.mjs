@@ -48,12 +48,16 @@ test("a custom screen size shows in the panel", async ({ page }) => {
 	await page.goto("/?idle=1&screen=1080x2340@440");
 	await expect(page.locator("#screen-pick")).toHaveValue("custom");
 	await expect(page.locator("#screen-pick option:checked")).toHaveText("Custom");
+	await expect(page.locator("#px-custom")).toBeVisible();
+	await page.getByRole("link", { name: "More settings" }).click();
 	await expect(page.locator("#chip-px")).toBeHidden();
+	await page.goBack();
 	await expect(page.locator("#px-custom")).toHaveText("1080×2340 at 440 dpi, from the link");
 	const box = await page.locator("#screen-box").boundingBox();
 	expect(box.width / box.height).toBeCloseTo(1080 / 2340, 2);
 	await page.locator("#screen-pick").selectOption("360x800");
 	await expect(page).toHaveURL(/[?&]screen=360x800(&|$)/);
+	await page.getByRole("link", { name: "More settings" }).click();
 	await expect(page.locator("#chip-px")).toBeVisible();
 	await expect(page.locator("#px-custom")).toBeHidden();
 });
@@ -110,7 +114,7 @@ test("a tall screen fits a narrow window", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/?idle=1&screen=411x914");
 	expect(await page.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(390);
-	await page.goto("/?idle=1&screen=1080x2340@440");
+	await page.goto("/?idle=1&screen=1080x2340@440#settings");
 	expect(await page.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(390);
 	for (const width of [320, 360, 390]) {
 		await page.setViewportSize({ width, height: 800 });

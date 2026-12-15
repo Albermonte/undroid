@@ -120,7 +120,7 @@ const ui = (() => {
 			document.documentElement.classList.add("settled");
 			boot.classList.add("fading");
 			hideTimer = setTimeout(() => { boot.hidden = true; }, 650);
-			$("screen-box").focus({ preventScroll: true });
+			if (document.activeElement === document.body) $("screen-box").focus({ preventScroll: true });
 		},
 		restarting(text) {
 			clearTimeout(hideTimer);
@@ -188,13 +188,14 @@ function wireInput(vm, canvas, keyboard) {
 		const [x, y] = at(e);
 		return { id: e.pointerId, button: e.button, buttons: e.buttons, x, y };
 	};
+	const press = (code) => {
+		ev()?.key(code, true);
+		ev()?.key(code, false);
+	};
 	const touch = createTouchScreen({
 		moveTo: (x, y) => ev()?.moveTo(x, y),
 		finger: (down) => ev()?.tabletButton(BTN_LEFT, down),
-		back: () => {
-			ev()?.key(KEY_BACK, true);
-			ev()?.key(KEY_BACK, false);
-		},
+		back: () => press(KEY_BACK),
 	});
 	const onOverlay = (e) => e.target instanceof Element && e.target.closest("button, #relay-notice") !== null;
 	canvas.addEventListener("pointerdown", (e) => {
@@ -218,16 +219,30 @@ function wireInput(vm, canvas, keyboard) {
 		if (document.hidden) touch.lift();
 	});
 	const keys = androidTv ? { Escape: KEY_BACK, Home: 172 } : { Escape: KEY_BACK };
+	const keyCode = (code) => keys[code] ?? domCodeToLinux(code);
+	if (androidTv) {
+		const buttons = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll("#remote button[data-key]"));
+		readiness.onChange(() => {
+			for (const button of buttons) button.disabled = readiness.phase !== "ready";
+		});
+		for (const button of buttons) {
+			const code = keyCode(button.dataset.key);
+			button.addEventListener("click", () => {
+				press(code);
+				canvas.focus({ preventScroll: true });
+			});
+		}
+	}
 	const devtoolsKeys = ["KeyI", "KeyJ", "KeyC", "KeyK"];
 	const browserShortcut = (e) => e.metaKey || e.code === "F12" || (e.ctrlKey && e.shiftKey && devtoolsKeys.includes(e.code));
 	const held = new Set();
 	const typesInPage = (e) =>
 		document.querySelector("dialog[open]") !== null ||
-		(e.target instanceof Element && e.target.closest("input, select, textarea, button, a[href], [contenteditable]:not([contenteditable=false])") !== null);
+		(e.target instanceof Element && e.target.closest("input, select, textarea, button, a[href], summary, [contenteditable]:not([contenteditable=false])") !== null);
 	for (const [type, isDown] of /** @type {const} */ ([["keydown", true], ["keyup", false]])) {
 		addEventListener(type, (e) => {
-			if (isDown && typesInPage(e)) return;
-			const code = keys[e.code] ?? domCodeToLinux(e.code);
+			if (isDown && (typesInPage(e) || (!phoneMode && e.code === "Tab"))) return;
+			const code = keyCode(e.code);
 			if (code === undefined) return;
 			if (code !== KEY_CAPSLOCK) {
 				if (isDown ? browserShortcut(e) : !held.has(code)) return;
@@ -627,7 +642,7 @@ async function dataDisk(hosted, backend) {
 		const from = where.version === DATA.version ? "" : `, made from ${where.version}`;
 		log(`/data: the saved disk (${backend}${from}${info.bytes ? `, ${(info.bytes / 1048576).toFixed(0)} MiB` : ""})`);
 	} else {
-		ui.stage("Downloading phone storage image…", 5);
+		ui.stage("Downloading storage image…", 5);
 		template = await fetchTemplate(hosted);
 		log(`/data: a new disk in ${backend}, from the pre-booted template (${(template.length / 1048576).toFixed(1)} MiB)`);
 	}
@@ -1092,14 +1107,15 @@ if (agentOn) console.info("Undroid agent tools are on. Call undroid.help() to li
 if (screenSize.custom) {
 	document.getElementById("chip-px").hidden = true;
 	const pxCustom = document.getElementById("px-custom");
-	pxCustom.textContent = `${screenSize.width}×${screenSize.height} at ${screenSize.dpi} dpi, from the link`;
+	const resolution = `${screenSize.width}×${screenSize.height}`;
+	pxCustom.textContent = androidTv ? resolution : `${resolution} at ${screenSize.dpi} dpi, from the link`;
 	pxCustom.hidden = false;
 }
 
 const WEBVIEW_LEFT = "the checkpoint's WebView could not be removed";
 const SCRUB_LEFT = "files the page removes from an uploaded checkpoint (its WebView, its class path list) could not be removed";
 const SCRUB_FAILED = 4;
-const DATA_UNMOUNTED = "the checkpoint's data disk did not mount: it holds a broken filesystem. A factory reset starts a new phone";
+const DATA_UNMOUNTED = "the checkpoint's data disk did not mount: it holds a broken filesystem. A factory reset creates a new data disk";
 const MOUNT_FAILED = 5;
 
 async function beforeFirstReady(exec, backend) {
@@ -1174,7 +1190,7 @@ async function main() {
 			return;
 		}
 	}
-	ui.stage("Preparing phone storage…", 3);
+	ui.stage("Preparing storage…", 3);
 	if (!(await lockData())) {
 		readiness.set("locked");
 		log("already running in another tab");
@@ -1187,7 +1203,7 @@ async function main() {
 	storageBackend = backend;
 	const pending = local && peekPending(local, backend);
 	if (pending?.kind === "reset") {
-		ui.stage("Erasing the phone…", 4);
+		ui.stage("Erasing the device…", 4);
 		try {
 			await runReset({ resetDataDisk }, DATA, backend);
 			clearPending(local, backend);
