@@ -301,3 +301,62 @@ test("page: the TV page gets the page's CSP and relay token, and its own canonic
 	const moved = await worker.fetch(new Request("https://www.undroid.test/tv/?net=0"), env());
 	assert.equal(moved.headers.get("location"), `${SITE}/tv/?net=0`);
 });
+
+test("page: permanent redirects normalize document paths and hosts without losing settings", async () => {
+	const { worker } = await load();
+	const query = "?screen=pixel-11-pro&cpus=2&net=0&utm_source=test";
+	const cases = [
+		["http://undroid.test/", "/"],
+		["https://www.undroid.test/index.html", "/"],
+		["https://undroid.legacy.workers.dev/index", "/"],
+		[SITE + "/index/", "/"],
+		[SITE + "/tv", "/tv/"],
+		["https://www.undroid.test/tv/index.html", "/tv/"],
+		[SITE + "/bridge.html", "/bridge"],
+		["https://www.undroid.test/bridge/", "/bridge"],
+		["https://undroid.legacy.workers.dev/bridge", "/bridge"],
+		["https://www.undroid.test/robots.txt", "/robots.txt"],
+		["https://undroid.legacy.workers.dev/sitemap.xml", "/sitemap.xml"],
+		["https://www.undroid.test/agents.md", "/agents.md"],
+		["https://www.undroid.test/llms.txt", "/llms.txt"],
+	];
+	for (const [from, to] of cases) {
+		const res = await worker.fetch(new Request(from + query), env({
+			ASSETS: { fetch: async () => { throw new Error("redirects must not fetch assets"); } },
+		}));
+		assert.equal(res.status, 301, from);
+		assert.equal(res.headers.get("location"), SITE + to + query, from);
+	}
+});
+
+test("page: clean URLs fetch exact assets; only emulator pages receive the relay token", async () => {
+	const { worker } = await load();
+	const requests = [];
+	const e = env({ ASSETS: { fetch: async (req) => {
+		requests.push(req.url);
+		return new Response("<html><head></head><body></body></html>", { headers: { "content-type": "text/html" } });
+	} } });
+	for (const path of ["/?cpus=2", "/tv/"]) {
+		const res = await worker.fetch(new Request(SITE + path, { headers: { "CF-Connecting-IP": IP } }), e);
+		assert.equal(res.status, 200);
+		assert.ok(res.headers.getSetCookie().some((c) => c.startsWith("wisp=")));
+		await res.text();
+	}
+	const bridge = await worker.fetch(new Request(SITE + "/bridge"), e);
+	assert.equal(bridge.status, 200);
+	assert.equal(bridge.headers.get("content-security-policy"), null);
+	assert.equal(bridge.headers.get("set-cookie"), null);
+	assert.deepEqual(requests, [SITE + "/index.html?cpus=2", SITE + "/tv/index.html", SITE + "/bridge.html"]);
+});
+
+test("page: missing assets stay 404 and bulk static requests do not redirect", async () => {
+	const { worker } = await load();
+	const e = env({ ASSETS: { fetch: async (req) => new Response(null, {
+		status: new URL(req.url).pathname.startsWith("/img/") ? 200 : 404,
+	}) } });
+	assert.equal((await worker.fetch(new Request(SITE + "/missing"), e)).status, 404);
+	assert.equal((await worker.fetch(new Request(SITE + "/tv/"), e)).status, 404);
+	assert.equal((await worker.fetch(new Request("https://www.undroid.test/img/system/000001"), e)).status, 200);
+	const local = await worker.fetch(new Request("http://127.0.0.1:8787/index.html?idle=1"), e);
+	assert.equal(local.headers.get("location"), "http://127.0.0.1:8787/?idle=1");
+});

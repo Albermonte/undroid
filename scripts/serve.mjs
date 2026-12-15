@@ -78,7 +78,7 @@ function locate(pathname) {
 	for (const [prefix, base] of prefixes) {
 		if (pathname.startsWith(prefix)) return inside(base, pathname.slice(prefix.length - 1));
 	}
-	const rel = pathname === "/" ? "/index.html" : pathname;
+	const rel = pathname === "/" ? "/index.html" : pathname === "/bridge" ? "/bridge.html" : pathname;
 	const built = inside(run, rel);
 	if (built && existsSync(built)) return built;
 	return inside(web, rel);

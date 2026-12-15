@@ -1,22 +1,35 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Connect the computer bridge · Undroid</title>
+<title>Connect the computer bridge and ADB · Undroid</title>
+<meta name="description" content="Connect Android running in Undroid to your computer's ADB and internet connection with the local Undroid bridge.">
+<link rel="canonical" href="{{ORIGIN}}/bridge">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
   :root { color-scheme: light dark; font: 1rem/1.6 system-ui, sans-serif; }
   main { max-width: 38rem; margin: 8vh auto; padding: 0 1.25rem; }
   h1 { line-height: 1.15; } li { margin-block: .8rem; }
   code { overflow-wrap: anywhere; }
 </style>
+</head>
+<body>
 <main>
-<h1>Use your computer's internet</h1>
+<p><a href="/">Back to Undroid</a></p>
+<h1>Connect the computer bridge and ADB</h1>
 <p>The bridge sends Android's connections through your computer. This lets apps reach public sites that Undroid's hosted relay cannot connect to.</p>
+<h2>Set up the bridge</h2>
 <ol>
   <li>On the computer running Undroid, install Node.js 22.12 or later and run <code>npx @undroid-run/bridge</code> in a terminal. Keep it running.</li>
   <li>In Undroid, enter the pairing code under <strong>Settings → Computer</strong>. Select <strong>Link</strong> and allow local network access when the browser asks.</li>
   <li>Select <strong>Reboot to use this computer's internet</strong>. Once Android starts, retry the connection.</li>
 </ol>
+<h2>Use ADB</h2>
+<p>If ADB is on your PATH, the helper connects it automatically. Otherwise, with Android running and the browser paired, use <code>adb connect 127.0.0.1:47556</code>, then <code>adb devices</code>. Android Studio debugging, <code>adb install</code>, and file transfer with <code>adb push</code> and <code>adb pull</code> work through the bridge.</p>
+<p>The helper listens on the loopback interface. Programs on your computer can use its ADB port while it is running, so do not run it on a computer you share with people you do not trust.</p>
 <p>To disconnect, choose <strong>Forget</strong> under Computer and reboot Android.</p>
+<p>See <a href="https://www.npmjs.com/package/@undroid-run/bridge">the bridge package documentation</a> for command-line options.</p>
 </main>
+</body>
 </html>

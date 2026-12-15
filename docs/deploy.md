@@ -24,3 +24,11 @@ npm publish .build/bridge
 ```
 
 The build downloads F-Droid's repository index, checks it against the SHA-256 in the official entry file, and publishes a searchable catalog for Android 16 on ARM64. Rebuild to refresh it. The local dev server generates the same catalog on first use. APKs stream on demand through `/fdroid/` and the page checks each APK's size and SHA-256 before installation.
+
+## Public URLs and SEO
+
+The canonical origin is `https://undroid.run`. The build's `SITE_ORIGIN` must match the Worker's `CANONICAL_ORIGIN` for production. The indexable pages are `/`, `/bridge` and `/tv/` (the last only when TV images are included in the build). The Worker permanently redirects their aliases, plus the sitemap, robots and public agent documents, from alternate hosts. Query strings are preserved. Bulk static assets still bypass the Worker; Wisp and F-Droid handlers are unchanged. Static Assets HTML handling is disabled so that only the Worker controls these HTML redirects.
+
+CI checks generated documents before deploying and runs `node scripts/check-seo.mjs --live` after deploying to check actual HTTP status codes, canonical tags, the sitemap, robots and 404s. Set the optional Actions variable `UNDROID_LEGACY_ORIGIN` to the old workers.dev origin to include it in live checks. Verify Cloudflare's HTTPS enforcement and, if desired, configure a zone-level redirect for every www path (including assets), preserving the path and query string. Such zone settings are not managed by this repository.
+
+In Google Search Console, verify that Google selects each indexable page's declared canonical. Parameter variants excluded as "Alternate page with proper canonical tag" are expected. Check rendered HTML in URL Inspection and monitor Core Web Vitals with field data before changing Android's automatic startup; the public description is available without running JavaScript.

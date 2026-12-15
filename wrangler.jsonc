@@ -2,8 +2,7 @@
   // The hosted Android page (undroid): the static files built by
   // scripts/build-site.mjs into .build/site, and the Wisp relay at /wisp/
   // (cloudflare/worker.js) for Android's internet. The files are served
-  // before the Worker runs, so it only runs for the relay and the page
-  // itself (the redirect to the canonical host).
+  // before the Worker runs, except for public document routes and the relay.
   // Site: https://undroid.run. Deploy: node scripts/build-site.mjs && pnpm wrangler deploy
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "undroid",
@@ -12,9 +11,15 @@
   "assets": {
     "directory": ".build/site",
     "binding": "ASSETS",
-    // The Worker runs first only for the pages themselves (to send other hosts to
-    // the canonical one); every other file is served without it (free)
-    "run_worker_first": ["/", "/index.html", "/tv", "/tv/", "/tv/index.html"]
+    // Explicit document redirects; bulk Android assets stay asset-first.
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": [
+      "/", "/index.html", "/index", "/index/",
+      "/tv", "/tv/", "/tv/index", "/tv/index/", "/tv/index.html",
+      "/bridge", "/bridge/", "/bridge.html",
+      "/robots.txt", "/sitemap.xml", "/llms.txt", "/agents.md"
+    ]
   },
   // undroid.run (a zone in this account): Cloudflare makes the DNS records
   // and certificates. www and workers.dev redirect to it and cannot open

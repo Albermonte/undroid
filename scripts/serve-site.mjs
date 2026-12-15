@@ -45,6 +45,7 @@ const server = createServer((req, res) => {
 		return;
 	}
 	let path = decodeURIComponent(url.pathname);
+	if (path === "/bridge") path = "/bridge.html";
 	if (path.endsWith("/")) path += "index.html";
 	const file = normalize(join(root, path));
 	if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) {

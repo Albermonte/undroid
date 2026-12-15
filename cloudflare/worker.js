@@ -110,18 +110,37 @@ export default {
 	},
 };
 
-const PAGES = new Set(["/", "/index.html", "/tv", "/tv/", "/tv/index.html"]);
+const PAGES = new Map([
+	["/", "/index.html"],
+	["/tv/", "/tv/index.html"],
+	["/bridge", "/bridge.html"],
+]);
+const ALIASES = new Map([
+	["/index", "/"], ["/index/", "/"], ["/index.html", "/"],
+	["/tv", "/tv/"], ["/tv/index", "/tv/"], ["/tv/index/", "/tv/"], ["/tv/index.html", "/tv/"],
+	["/bridge.html", "/bridge"], ["/bridge/", "/bridge"],
+]);
+const DOCUMENTS = new Set([...PAGES.keys(), "/robots.txt", "/sitemap.xml", "/llms.txt", "/agents.md"]);
 
 async function page(req, env, url) {
-	// One address for the site (OPFS storage, the relay's origin check and
-	// search engines all go by origin): www and workers.dev visits to the
-	// page move to CANONICAL_ORIGIN (not local testing)
+	// Normalize document hosts, protocol and paths without dropping emulator
+	// settings or attribution. The relay and bulk static assets are unchanged.
 	const canonical = env.CANONICAL_ORIGIN ? new URL(env.CANONICAL_ORIGIN) : null;
-	const local = /^(localhost|127\.0\.0\.1)$/.test(url.hostname);
-	if (canonical && !local && url.host !== canonical.host && PAGES.has(url.pathname))
-		return Response.redirect(`${canonical.origin}${url.pathname}${url.search}`, 301);
-	const res = await env.ASSETS.fetch(req);
-	if (!PAGES.has(url.pathname)) return res;
+	const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+	const origin = canonical && !local ? canonical.origin : url.origin;
+	const path = ALIASES.get(url.pathname) ?? url.pathname;
+	if (DOCUMENTS.has(path) && (url.origin !== origin || path !== url.pathname)) {
+		const target = new URL(origin);
+		target.pathname = path;
+		target.search = url.search;
+		return Response.redirect(target.href, 301);
+	}
+	// Static Assets HTML handling is disabled so that we can serve the exact
+	// file behind each clean URL without a second redirect.
+	const asset = new URL(url.href);
+	asset.pathname = PAGES.get(path) ?? path;
+	const res = await env.ASSETS.fetch(asset.pathname === url.pathname ? req : new Request(asset.href, req));
+	if ((path !== "/" && path !== "/tv/") || res.status !== 200) return res;
 	const type = res.headers.get("content-type") || "";
 	if (!type.includes("text/html")) return res;
 	const headers = new Headers(res.headers);
