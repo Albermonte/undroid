@@ -2,7 +2,9 @@
 
 The TV page at `/tv/` runs the ARM64 vanilla WayDroid-ATV build of LineageOS 23.2 (Android 16) with Undroid's redroid vendor and browser kernel. It boots at 1280×720 and shares the kernel, vendor image and Alpine with the phone page at `/`. It keeps its own `/data`, checkpoints and settings in the browser. Start with the normal local Undroid dependencies and assets. [Local setup](../README.md)
 
-Open **All apps** for Just Player, Flicky (an F-Droid client) and BlocksTV. **Install Stremio** on the TV page downloads the 95.7 MB Android TV ARM64 APK on demand. The browser checks the APK's size and SHA-256 before installation. Turn on **Internet** to browse apps in Flicky or stream in Stremio.
+Open **All apps** for Just Player, Flicky (an F-Droid client) and BlocksTV. **Install Stremio** on the TV page downloads the 95.7 MB Android TV ARM64 APK on demand. The browser checks the APK's size and SHA-256 before installation.
+
+Internet is on by default, just like on the phone. To start offline, switch **Internet** off or open `/tv/?net=0`.
 
 ![Android TV launcher with Flicky, BlocksTV and Just Player](android-tv-apps.png)
 
@@ -19,7 +21,7 @@ sh scripts/prepare-android-tv.sh ~/Downloads/lineage-23.2-20260315-VANILLA-waydr
 pnpm dev
 ```
 
-Open the printed address with `/tv/` in Chrome. Use a regular window. In private browsing, the cached disk images and Android data can exceed the storage quota. Guest networking is off unless the address has `?net=1`. Click the screen for keyboard focus. Esc skips Bluetooth pairing on first boot. Use the arrows and Enter to finish setup. Esc goes back and Home returns to the launcher.
+Open the printed address with `/tv/` in Chrome. Use a regular window. In private browsing, the cached disk images and Android data can exceed the storage quota. Click the screen for keyboard focus. Esc skips Bluetooth pairing on first boot. Use the arrows and Enter to finish setup. Esc goes back and Home returns to the launcher.
 
 ## Save the Home template
 

@@ -21,6 +21,20 @@ for (const path of ["/", "/tv/"]) {
 	});
 }
 
+test("TV starts online and can switch offline and back", async ({ page }) => {
+	await page.goto("/tv/?idle=1");
+	const internet = page.getByRole("group", { name: "Internet" });
+	const on = internet.getByRole("button", { name: "On", exact: true });
+	const off = internet.getByRole("button", { name: "Off", exact: true });
+	await expect(on).toHaveAttribute("aria-pressed", "true");
+	await off.click();
+	await expect(page).toHaveURL("/tv/?idle=1&net=0");
+	await expect(off).toHaveAttribute("aria-pressed", "true");
+	await on.click();
+	await expect(page).toHaveURL("/tv/?idle=1");
+	await expect(on).toHaveAttribute("aria-pressed", "true");
+});
+
 test("phone panels open one at a time without reloading", async ({ page }) => {
 	await page.goto("/?idle=1");
 	const start = await page.evaluate(() => performance.timeOrigin);

@@ -728,7 +728,7 @@ async function lockData() {
 }
 
 /** Query chips: the selected half reloads with that param (omitted when it is the default). */
-const CPU_DEFAULT = 4, MEM_DEFAULT = 2048, NET_DEFAULT = androidTv ? "0" : "1";
+const CPU_DEFAULT = 4, MEM_DEFAULT = 2048, NET_DEFAULT = "1";
 function guestCpus() {
 	const n = Number(q.get("cpus"));
 	return Number.isFinite(n) && n > 0 ? n : CPU_DEFAULT;
