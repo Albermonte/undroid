@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { fdroidCatalog } from "./fdroid.mjs";
 import { siteInputs } from "./images.mjs";
+import { tvSystemWithApps } from "./tv-apps.mjs";
 import { tvPage } from "./tv-page.mjs";
 import { minifyModule } from "./minify.mjs";
 import { withOriginTrial } from "./origin-trial.mjs";
@@ -181,7 +182,8 @@ pieces("vendor", join(web, "vendor.img"));
 pieces("alpine", join(root, "distros", distro));
 if (tvHere.length) {
 	const [tvSystem, tvTemplate] = tv;
-	pieces("tv-system", join(web, tvSystem));
+	copy(join(page, "tv-apps.txt"), "tv-apps.txt");
+	pieces("tv-system", await tvSystemWithApps(join(web, tvSystem)));
 	templateParts(tvTemplate);
 	mkdirSync(join(out, "tv"), { recursive: true });
 	writeFileSync(join(out, "tv/index.html"), hostedPage(tvPage(readFileSync(join(page, "index.html"), "utf8"))));

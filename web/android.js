@@ -14,7 +14,7 @@
 // default scaled, 540 px wide),
 // sound=0 (no sound card), wayland=0, data=idb and nettest= (tests), and autotap= and installapk=
 // (tests, on a local dev server started with UNDROID_TEST_HOOKS=1).
-import { mountFdroid } from "./fdroid.js";
+import { downloadApk, mountFdroid } from "./fdroid.js";
 import { watchRelayNotice } from "./relay-notice.js";
 import { checkSupport, createAudioOut, createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse, resetDataDisk, gzipBlob, importDataDisk } from "./sdk/web.mjs";
 import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
@@ -794,6 +794,25 @@ const installer = createInstaller({
 	},
 });
 mountFdroid((file) => installer.installQueued(file));
+if (androidTv) {
+	const button = /** @type {HTMLButtonElement} */ (document.getElementById("install-stremio"));
+	button.onclick = async () => {
+		button.disabled = true;
+		toast("Downloading Stremio…", true, "apk");
+		try {
+			const file = await downloadApk({
+				file: "Stremio.apk", size: 95701510,
+				sha256: "caaf4faba423a47c3174eda08b94057956ce32af616c6377b3485f4f5dec993c",
+			}, "/stremio-1.10.4.apk", "Stremio");
+			const result = await installer.installQueued(file);
+			if (result.ok && guestNet() === "0") toast("Stremio installed. Turn on Internet to sign in.", false, "apk");
+		} catch (error) {
+			toast(`Stremio: ${error.message || "Download failed."}`, false, "apk");
+		} finally {
+			button.disabled = false;
+		}
+	};
+}
 
 const uploads = new Map();
 let uploadCount = 0;

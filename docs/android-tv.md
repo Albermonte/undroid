@@ -2,11 +2,15 @@
 
 The TV page at `/tv/` runs the ARM64 vanilla WayDroid-ATV build of LineageOS 23.2 (Android 16) with Undroid's redroid vendor and browser kernel. It boots at 1280×720 and shares the kernel, vendor image and Alpine with the phone page at `/`. It keeps its own `/data`, checkpoints and settings in the browser. Start with the normal local Undroid dependencies and assets. [Local setup](../README.md)
 
-![Android TV launcher with the sideloaded Undroid test app selected](android-tv-apps.png)
+Open **All apps** for Just Player, Flicky (an F-Droid client) and BlocksTV. **Install Stremio** on the TV page downloads the 95.7 MB Android TV ARM64 APK on demand. The browser checks the APK's size and SHA-256 before installation. Turn on **Internet** to browse apps in Flicky or stream in Stremio.
+
+![Android TV launcher with Flicky, BlocksTV and Just Player](android-tv-apps.png)
 
 ## Prepare the TV images
 
-Download the March 15, 2026 ARM64 **VANILLA system** archive. It is 694 MB. [Download the pinned archive](https://sourceforge.net/projects/waydroid-atv/files/images/system/waydroid_tv_arm64/lineage-23.2-20260315-VANILLA-waydroid_tv_arm64-system.zip/download)
+The dev server and site build add the [three pinned APKs](../web/tv-apps.txt) to a copy of `run/tv-system.img` in `.build/tv-apks/`. The first run downloads about 19 MB from F-Droid and checks each SHA-256. Install `e2fsprogs` for `debugfs` (Homebrew on macOS), or use the Docker image below. Set `UNDROID_KERNEL_IMAGE` if yours has a different name.
+
+To rebuild the base image, download the March 15, 2026 ARM64 **VANILLA system** archive. It is 694 MB. [Download the pinned archive](https://sourceforge.net/projects/waydroid-atv/files/images/system/waydroid_tv_arm64/lineage-23.2-20260315-VANILLA-waydroid_tv_arm64-system.zip/download)
 
 The preparation script checks the archive's SHA-256. In the `undroid-kernel-build` Docker image ([build instructions](../docker/README.md#build-the-android-kernel)) it adds the guest mount points and the remote key map, removes the 32-bit files and shrinks the image. It writes `run/tv-system.img` and an empty 2 GiB `/data` template. Run it from the checkout with Python 3, Node 24 and Docker.
 
@@ -15,7 +19,7 @@ sh scripts/prepare-android-tv.sh ~/Downloads/lineage-23.2-20260315-VANILLA-waydr
 pnpm dev
 ```
 
-Open the printed address with `/tv/` in Chrome. Guest networking is off unless the address has `?net=1`. Click the screen for keyboard focus. Esc skips Bluetooth pairing on first boot. Use the arrows and Enter to finish setup. Esc goes back and Home returns to the launcher.
+Open the printed address with `/tv/` in Chrome. Use a regular window. In private browsing, the cached disk images and Android data can exceed the storage quota. Guest networking is off unless the address has `?net=1`. Click the screen for keyboard focus. Esc skips Bluetooth pairing on first boot. Use the arrows and Enter to finish setup. Esc goes back and Home returns to the launcher.
 
 ## Save the Home template
 
@@ -27,6 +31,8 @@ node test/e2e/android-tv.mjs --save-template
 cp .build/android-tv/home.kwsparse.gz run/data-lineage23-tv-preboot-1.kwsparse.gz
 node test/e2e/android-tv.mjs --expect-home
 ```
+
+Add `--stremio` to the last command to download, install and launch Stremio in the test profile.
 
 Screenshots and the boot log go to `.build/android-tv/`. Existing browser profiles keep their data.
 

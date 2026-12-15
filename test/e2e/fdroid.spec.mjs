@@ -16,3 +16,21 @@ test("search F-Droid, reject a damaged APK, and keep the catalog available", asy
 	await page.getByRole("button", { name: "Close", exact: true }).click();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+
+test("only TV offers Stremio and downloads it on click, with retry after a bad APK", async ({ page }) => {
+	let requests = 0;
+	await page.route("**/stremio-1.10.4.apk", async (route) => {
+		requests++;
+		await route.fulfill({ body: "bad" });
+	});
+	const install = page.getByRole("button", { name: "Install Stremio" });
+	await page.goto("/?idle=1");
+	await expect(install).toHaveCount(0);
+	await page.goto("/tv/?idle=1");
+	await expect(install).toBeInViewport();
+	expect(requests).toBe(0);
+	await install.click();
+	await expect(page.locator("#apk-status")).toContainText("did not match Stremio's checksum");
+	await expect(install).toBeEnabled();
+	expect(requests).toBe(1);
+});

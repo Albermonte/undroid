@@ -4,7 +4,7 @@ import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
-import { fetchFdroidApk } from "../cloudflare/fdroid.js";
+import { fetchApk } from "../cloudflare/apk.js";
 
 const cache = fileURLToPath(new URL("../.build/fdroid-catalog.json", import.meta.url));
 const repo = "https://f-droid.org/repo";
@@ -59,7 +59,7 @@ export function fdroidCatalog() {
 	return loading;
 }
 
-export async function serveFdroid(path, method, res) {
+export async function serveApps(path, method, res) {
 	try {
 		if (path === "/fdroid-catalog.json") {
 			const data = await readFile(await fdroidCatalog());
@@ -67,7 +67,7 @@ export async function serveFdroid(path, method, res) {
 			res.end(method === "HEAD" ? undefined : data);
 			return;
 		}
-		const response = await fetchFdroidApk(path, method);
+		const response = await fetchApk(path, method);
 		res.writeHead(response.status, Object.fromEntries(response.headers));
 		if (response.body) await pipeline(Readable.fromWeb(response.body), res);
 		else res.end();

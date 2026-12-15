@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 
-export async function downloadApk(app) {
-	const response = await fetch("/fdroid/" + encodeURIComponent(app.file));
+export async function downloadApk(app, path = "/fdroid/" + encodeURIComponent(app.file), source = "F-Droid") {
+	const response = await fetch(path);
 	if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}).`);
 	const data = await response.arrayBuffer();
 	const digest = await crypto.subtle.digest("SHA-256", data);
 	const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 	if (data.byteLength !== app.size || sha256 !== app.sha256) {
-		throw new Error("The APK did not match F-Droid's checksum.");
+		throw new Error(`The APK did not match ${source}'s checksum.`);
 	}
 	return new File([data], app.file, { type: "application/vnd.android.package-archive" });
 }

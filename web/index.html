@@ -692,6 +692,8 @@
   }
   [data-android-tv] #panel { width: min(100%, 520px); align-self: center; }
   [data-android-tv] .overview { padding: 0; }
+  [data-android-tv] .install { gap: 8px; }
+  [data-android-tv] .install button:is(.ghost, .primary) { flex: 1 0 auto; padding-inline: 10px; font-size: 14px; }
   [data-android-tv] .secondary { display: grid; align-items: start; gap: 20px; margin-top: 24px; }
   [data-android-tv] :is(#settings, #checkpoints) .back { display: none; }
   [data-android-tv] .cp-save > * { height: 36px; }
@@ -918,6 +920,7 @@
             Install app
           </button>
           <button class="ghost" type="button" data-open-fdroid><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>F-Droid apps</button>
+          <button id="install-stremio" class="ghost tv-only" type="button" title="Install Stremio for Android TV (95.7 MB)">Install Stremio</button>
           <input id="apk-file" type="file" accept=".apk,.apkm,.xapk,.apks,application/vnd.android.package-archive" multiple hidden>
           <input id="agent-upload" type="file" multiple class="agent-upload" aria-label="Files for agent tools">
         </div>
@@ -1048,7 +1051,7 @@
             <a href="https://x.com/_pi0_" target="_blank" rel="noopener">@_pi0_</a>: a Linux kernel compiled to
             WebAssembly, with GPU rendering through WebGL&nbsp;2. <span class="phone-only">Runs
             <a href="https://github.com/remote-android/redroid-doc" target="_blank" rel="noopener">redroid</a> 16 with
-            <a href="https://microg.org" target="_blank" rel="noopener">microG</a>.</span><span class="tv-only">Runs LineageOS 23.2 with the redroid vendor image.</span> Based on
+            <a href="https://microg.org" target="_blank" rel="noopener">microG</a>.</span><span class="tv-only">Runs LineageOS 23.2 with the redroid vendor image. <a href="/tv-apps.txt" target="_blank" rel="noopener">TV app licenses</a>.</span> Based on
             <a href="https://github.com/PycKamil/undroid" target="_blank" rel="noopener">Undroid</a> by <a href="https://x.com/KamilPyc" target="_blank" rel="noopener">@KamilPyc</a>.</p>
           <p>Android is a trademark of Google LLC. redroid and microG are independent open-source projects; Undroid is not affiliated with Google, redroid or microG.</p>
           <p class="phone-only">Phone names are trademarks of their owners and only name screen sizes.</p>

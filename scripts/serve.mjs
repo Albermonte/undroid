@@ -15,8 +15,10 @@ import { createServer } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { newNonce, pageCsp } from "../cloudflare/csp.js";
-import { serveFdroid } from "./fdroid.mjs";
+import { isApkPath } from "../cloudflare/apk.js";
+import { serveApps } from "./fdroid.mjs";
 import { siteInputs } from "./images.mjs";
+import { tvSystemWithApps } from "./tv-apps.mjs";
 import { TV_PATH, tvPage } from "./tv-page.mjs";
 import { attachWisp } from "./wisp-node.mjs";
 
@@ -162,10 +164,11 @@ function missing(names) {
 	return want.filter(([, file]) => !file || !existsSync(file)).map(([label]) => label);
 }
 
+let tvImage;
 const server = createServer((req, res) => {
 	const url = new URL(req.url || "/", "http://127.0.0.1");
-	if (url.pathname.startsWith("/fdroid/") || url.pathname === "/fdroid-catalog.json") {
-		void serveFdroid(url.pathname, req.method, res);
+	if (isApkPath(url.pathname) || url.pathname === "/fdroid-catalog.json") {
+		void serveApps(url.pathname, req.method, res);
 		return;
 	}
 	if (req.method !== "GET" && req.method !== "HEAD") {
@@ -191,6 +194,16 @@ const server = createServer((req, res) => {
 	if (!file || !existsSync(file)) {
 		res.writeHead(404, isolation);
 		res.end("not found");
+		return;
+	}
+	if (file === join(run, "tv-system.img")) {
+		tvImage ??= tvSystemWithApps(file);
+		tvImage.then((image) => send(req, res, image), (error) => {
+			tvImage = undefined;
+			console.error(error);
+			res.writeHead(500, isolation);
+			res.end("Could not prepare TV apps");
+		});
 		return;
 	}
 	if (file === join(web, "index.html")) sendPage(req, res, file);

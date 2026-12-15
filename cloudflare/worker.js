@@ -11,7 +11,7 @@
 import { connect } from "cloudflare:sockets";
 import { wispSession } from "./wisp.js";
 import { cloudflareDenied } from "./cloudflare-address.js";
-import { fetchFdroidApk } from "./fdroid.js";
+import { fetchApk, isApkPath } from "./apk.js";
 import { newNonce, pageCsp } from "./csp.js";
 
 /** How long a page-issued relay token is valid (covers boot + reconnects). */
@@ -104,7 +104,7 @@ async function wispAllowed(req, env) {
 export default {
 	async fetch(req, env) {
 		const url = new URL(req.url);
-		if (url.pathname.startsWith("/fdroid/")) return fetchFdroidApk(url.pathname, req.method);
+		if (isApkPath(url.pathname)) return fetchApk(url.pathname, req.method);
 		if (url.pathname === "/wisp/" || url.pathname === "/wisp") return relay(req, env, url);
 		return page(req, env, url);
 	},

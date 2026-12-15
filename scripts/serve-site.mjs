@@ -5,7 +5,8 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { serveFdroid } from "./fdroid.mjs";
+import { isApkPath } from "../cloudflare/apk.js";
+import { serveApps } from "./fdroid.mjs";
 import { attachWisp } from "./wisp-node.mjs";
 
 const root = resolve(fileURLToPath(new URL("../.build/site", import.meta.url)));
@@ -35,8 +36,8 @@ const headers = {
 
 const server = createServer((req, res) => {
 	const url = new URL(req.url || "/", "http://127.0.0.1");
-	if (url.pathname.startsWith("/fdroid/")) {
-		void serveFdroid(url.pathname, req.method, res);
+	if (isApkPath(url.pathname)) {
+		void serveApps(url.pathname, req.method, res);
 		return;
 	}
 	if (url.pathname === "/tv") {

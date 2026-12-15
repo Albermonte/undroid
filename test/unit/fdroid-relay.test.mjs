@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { catalogApps } from "../../scripts/fdroid.mjs";
 import { cloudflareDenied } from "../../cloudflare/cloudflare-address.js";
-import { fetchFdroidApk } from "../../cloudflare/fdroid.js";
+import { fetchApk } from "../../cloudflare/apk.js";
 import { watchRelayNotice } from "../../web/relay-notice.js";
 import { wispSession } from "../../cloudflare/wisp.js";
 
@@ -22,10 +22,10 @@ test("APK downloads stay on the official repository and accept only APK paths", 
 		assert.equal(init.redirect, "manual");
 		return new Response("package");
 	});
-	assert.equal((await fetchFdroidApk("/fdroid/https://elsewhere.test/app.apk", "GET")).status, 404);
-	assert.equal((await fetchFdroidApk("/fdroid/org.demo_1.apk", "POST")).status, 405);
+	assert.equal((await fetchApk("/fdroid/https://elsewhere.test/app.apk", "GET")).status, 404);
+	assert.equal((await fetchApk("/fdroid/org.demo_1.apk", "POST")).status, 405);
 	assert.equal(fetch.mock.callCount(), 0);
-	assert.equal(await (await fetchFdroidApk("/fdroid/org.demo_1.apk", "GET")).text(), "package");
+	assert.equal(await (await fetchApk("/fdroid/org.demo_1.apk", "GET")).text(), "package");
 });
 
 test("classifies a Workers refusal only for an edge address or verified edge DNS answers", async (t) => {
@@ -67,4 +67,16 @@ test("a failed edge connection sends its own close reason even with pending gues
 	button.onclick();
 	line("[net] tcp 198.18.0.2:443: wisp: close reason 0xcf");
 	assert.equal(notice.hidden, true);
+});
+
+test("Stremio streams only the pinned Android TV ARM64 release", async (t) => {
+	const fetch = t.mock.method(globalThis, "fetch", async (url, init) => {
+		assert.equal(url, "https://dl.strem.io/android/v1.10.4-androidTV/com.stremio.one-1.10.4-33145732-arm64-v8a.apk");
+		assert.deepEqual(init, { method: "GET", redirect: "manual" });
+		return new Response("TV APK");
+	});
+	assert.equal((await fetchApk("/stremio-1.10.4.apk", "POST")).status, 405);
+	assert.equal((await fetchApk("/stremio-other.apk", "GET")).status, 404);
+	assert.equal(fetch.mock.callCount(), 0);
+	assert.equal(await (await fetchApk("/stremio-1.10.4.apk", "GET")).text(), "TV APK");
 });

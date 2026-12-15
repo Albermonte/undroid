@@ -9,7 +9,8 @@ url.search = "?net=0&data=idb";
 const output = ".build/android-tv";
 const home = "org.lineageos.tv.launcher/.MainActivity";
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ channel: "chrome", args: ["--use-gl=angle", "--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader"] });
+// A private context can exhaust its quota caching hosted disk pieces alongside /data.
+const browser = await chromium.launchPersistentContext("", { channel: "chrome", args: ["--use-gl=angle", "--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader"] });
 const page = await browser.newPage();
 const call = (name, args) => page.evaluate(([tool, input]) => /** @type {any} */ (window).undroid.call(tool, input), [name, args]);
 const shell = async (cmd) => {
@@ -75,24 +76,45 @@ try {
 	expect(await shell("pm list features")).toContain("android.software.leanback_only");
 	await page.locator("#screen-box").focus();
 	await setup();
+	const labels = async () => (await call("ui_tree")).nodes.map((node) => node.text);
+	await expect.poll(labels, { timeout: 30000 }).toContain("All apps");
+	const apps = await shell("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER");
+	for (const pkg of ["com.brouken.player", "app.flicky", "com.alexcantini.blockstv"]) {
+		expect(apps).toContain(pkg + "/");
+		expect(await shell("pm path " + pkg)).toContain("package:/system/product/app/");
+	}
+	expect(apps).not.toContain("com.stremio.one/");
 	await capture("launcher");
 	if (process.argv.includes("--save-template")) await saveTemplate();
-	for (const key of ["ArrowDown", "ArrowLeft", "ArrowLeft", "Enter"]) {
+	// Focus can start in the header or Favorites. Move to the bottom row first.
+	for (const key of ["ArrowDown", "ArrowDown", "ArrowLeft", "ArrowLeft"]) {
 		await page.locator(`#remote [data-key="${key}"]`).click();
 		await page.waitForTimeout(600);
 	}
+	await expect.poll(labels, { timeout: 30000 }).toContain("Settings");
+	await page.locator('#remote [data-key="Enter"]').click();
 	await waitActivity("com.android.tv.settings/.MainSettings");
 	await page.getByRole("button", { name: "Back", exact: true }).click();
 	await waitActivity(home);
 	await page.setInputFiles("#apk-file", ".build/test.apk");
 	await expect.poll(() => shell("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p app.undroid.testfixture"), { timeout: 120000 }).toContain("app.undroid.testfixture/");
-	await keys("Home", "ArrowDown", "ArrowLeft", "ArrowLeft", "ArrowRight");
+	await keys("Home", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowLeft");
+	// The launcher shows only the focused tile's name. App order can vary.
+	for (let i = 0; i < 6 && !(await labels()).includes("Undroid test"); i++) await keys("ArrowRight");
+	await expect.poll(labels, { timeout: 30000 }).toContain("Undroid test");
 	await capture("apps");
 	await keys("Enter");
 	await waitActivity("app.undroid.testfixture/");
 	await page.getByRole("button", { name: "Home", exact: true }).click();
 	await waitActivity(home);
-	console.log("TV boot, remote navigation, APK launch and Home passed.");
+	if (process.argv.includes("--stremio")) {
+		await page.getByRole("button", { name: "Install Stremio" }).click();
+		await expect(page.locator("#apk-status")).toHaveText("Stremio installed. Turn on Internet to sign in.", { timeout: 240000 });
+		await call("launch", { pkg: "com.stremio.one" });
+		await waitActivity("com.stremio.one/");
+		await capture("stremio");
+	}
+	console.log("TV boot, preinstalled apps, remote navigation, APK launch and Home passed.");
 } finally {
 	await writeFile(`${output}/boot.log`, await page.locator("#log").textContent().catch(() => ""));
 	await browser.close();
