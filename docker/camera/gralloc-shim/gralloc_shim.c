@@ -151,10 +151,24 @@ struct mem_handle {
 };
 #define MEM_INTS ((int)((sizeof(struct mem_handle) - sizeof(native_handle_t)) / sizeof(int)) - 1)
 
+#define MAX_DIMENSION 16384
+
+static int plane_width(int width, int plane) { return plane ? (width + 1) / 2 : width; }
+static int plane_height(int height, int plane) { return plane ? (height + 1) / 2 : height; }
+
+static bool planes_consistent(const struct planar_handle *h) {
+	if (h->width <= 0 || h->height <= 0 || h->width > MAX_DIMENSION || h->height > MAX_DIMENSION) return false;
+	for (int i = 0; i < PLANES; i++)
+		if (h->widths[i] != plane_width(h->width, i) || h->heights[i] != plane_height(h->height, i) ||
+		    h->strides[i] < h->widths[i] || h->strides[i] > 4 * MAX_DIMENSION)
+			return false;
+	return true;
+}
+
 static const struct planar_handle *as_planar(buffer_handle_t handle) {
 	const struct planar_handle *h = (const struct planar_handle *)handle;
 	if (!h || h->base.numFds != PLANES || h->base.numInts != PLANAR_INTS || h->magic != PLANAR_MAGIC) return NULL;
-	return h;
+	return planes_consistent(h) ? h : NULL;
 }
 
 static const struct mem_handle *as_mem(buffer_handle_t handle) {
@@ -236,6 +250,7 @@ static void forget(buffer_handle_t handle) {
 }
 
 static int alloc_planar(int w, int h, int format, int usage, buffer_handle_t *out, int *stride) {
+	if (w <= 0 || h <= 0 || w > MAX_DIMENSION || h > MAX_DIMENSION) return -EINVAL;
 	if (!gbm_ready()) return -ENODEV;
 	native_handle_t *nh = handle_create(PLANES, PLANAR_INTS);
 	if (!nh) return -ENOMEM;
@@ -243,8 +258,8 @@ static int alloc_planar(int w, int h, int format, int usage, buffer_handle_t *ou
 	*p = (struct planar_handle){.base = *nh, .magic = PLANAR_MAGIC, .width = w, .height = h, .format = format, .usage = usage};
 	for (int i = 0; i < PLANES; i++) p->fds[i] = -1;
 	for (int i = 0; i < PLANES; i++) {
-		p->widths[i] = i ? (w + 1) / 2 : w;
-		p->heights[i] = i ? (h + 1) / 2 : h;
+		p->widths[i] = plane_width(w, i);
+		p->heights[i] = plane_height(h, i);
 		struct gbm_bo *bo = gbm.bo_create(gbm.dev, (uint32_t)p->widths[i], (uint32_t)p->heights[i], GBM_FORMAT_R8,
 		                                  GBM_BO_USE_RENDERING | GBM_BO_USE_LINEAR);
 		if (!bo) {
@@ -296,6 +311,11 @@ static int alloc_mem(int w, int h, int format, int usage, buffer_handle_t *out, 
 static bool import_planes(const struct planar_handle *p, struct mapping *m) {
 	for (int i = 0; i < PLANES; i++) {
 		if (m->bo[i]) continue;
+		off_t size = lseek(p->fds[i], 0, SEEK_END);
+		if (size < 0 || (size_t)size < (size_t)p->strides[i] * (size_t)p->heights[i]) {
+			LOGE("plane %d: %lld bytes, smaller than its stride and height", i, (long long)size);
+			return false;
+		}
 		struct gbm_import_fd_data data = {
 			.fd = p->fds[i],
 			.width = (uint32_t)p->widths[i],

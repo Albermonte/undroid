@@ -1,5 +1,5 @@
 {
-	"release": "https://github.com/Albermonte/undroid/releases/download/images-1fee78c53174",
+	"release": "https://github.com/Albermonte/undroid/releases/download/images-60dbdd7d54d0",
 	"files": {
 		"kernel.wasm": {
 			"size": 12974492,
@@ -19,7 +19,7 @@
 		},
 		"vendor.img": {
 			"size": 225443840,
-			"sha256": "d0edce25cdb40841676c743957ea32fe82970f683e3fe74efcc738d4d09e5509"
+			"sha256": "fd005948632c4a589024e0f11ceb19e7078c475d12e55bf6917a7ddee30a31a2"
 		},
 		"tv-system.img": {
 			"size": 1509949440,
