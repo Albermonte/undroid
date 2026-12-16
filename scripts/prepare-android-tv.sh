@@ -9,6 +9,7 @@ template=$(cd "$root" && node -e 'import("./scripts/images.mjs").then(({ siteInp
 for f in tv-system.img "$template"; do
 	[ ! -e "$run/$f" ] || { echo "$run/$f already exists" >&2; exit 1; }
 done
+[ -f "$run/system.img" ] || { echo "$run/system.img (the phone image) is missing" >&2; exit 1; }
 mkdir -p "$run"
 work=$(mktemp -d "$run/.prepare-tv.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -29,8 +30,8 @@ with open(sys.argv[1], "rb") as source:
         shutil.copyfileobj(image, out, length=1024 * 1024)
 PY
 
-docker run --rm --privileged -v "$root/docker:/d:ro" -v "$work:/img" undroid-kernel-build sh -c '
-	/d/android-tv-image.sh /img/system.img &&
+docker run --rm --privileged -v "$root/docker:/d:ro" -v "$run/system.img:/phone.img:ro" -v "$work:/img" undroid-kernel-build sh -c '
+	/d/android-tv-image.sh /img/system.img /phone.img &&
 	mke2fs -q -F -t ext4 -b 4096 -O "^metadata_csum,^metadata_csum_seed,^orphan_file" -L data /img/data.img 524288'
 node "$root/scripts/make-data-template.mjs" "$work/data.img" "$work/data.kwsparse.gz"
 mv "$work/data.kwsparse.gz" "$run/$template"

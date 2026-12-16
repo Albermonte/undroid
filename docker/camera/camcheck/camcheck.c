@@ -71,7 +71,6 @@ static void print_planes(const AHardwareBuffer_Planes *p) {
 	for (uint32_t i = 0; i < p->planeCount; i++)
 		printf(" [p%u px=%u row=%u off=%td]", i, p->planes[i].pixelStride, p->planes[i].rowStride,
 		       (const char *)p->planes[i].data - (const char *)p->planes[0].data);
-	printf("\n");
 }
 
 static void try_combo(const struct combo *c, uint32_t w, uint32_t h) {
@@ -93,12 +92,19 @@ static void try_combo(const struct combo *c, uint32_t w, uint32_t h) {
 	AHardwareBuffer_Planes p;
 	r = AHardwareBuffer_lockPlanes(b, access, -1, NULL, &p);
 	if (r) {
-		printf(" | lockPlanes r=%d\n", r);
+		printf(" | lockPlanes r=%d", r);
 	} else {
 		print_planes(&p);
 		if (access == CPU_W) memset(p.planes[0].data, 0x80, 64);
 		AHardwareBuffer_unlock(b, NULL);
 	}
+	if (c->format == FORMAT_YV12) {
+		void *data = NULL;
+		r = AHardwareBuffer_lock(b, access, -1, NULL, &data);
+		printf(" | lock r=%d", r);
+		if (!r) AHardwareBuffer_unlock(b, NULL);
+	}
+	printf("\n");
 	AHardwareBuffer_release(b);
 }
 

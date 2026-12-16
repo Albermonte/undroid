@@ -279,6 +279,11 @@ kwemu runs AArch64 only and Waydroid's images are 64/32-bit:
 - `android-strip32.sh` deletes `/system/lib`, flattened APEX `lib/`,
   `/vendor/lib` (32-bit Mesa), `oat/arm`, and ELF32 binaries (app_process32,
   the 32-bit linker, drmserver, mediaserver, 32-bit HAL services);
+- the TV image gets a 64-bit mediaserver back (`android-tv-media.sh`): redroid
+  16's binary and libresourcemanagerservice, so `media.resource_manager`
+  registers and MediaCodec clients stop waiting for it, plus a stub
+  libmediaplayerservice, since LineageOS's `IMediaPlayerService` adds
+  `makeHDCP` mid-interface. `media.player` stays unregistered;
 - build.prop sets the ABI lists to arm64-v8a explicitly and `ro.zygote=zygote64`;
 - android-init.sh binds a primary-only `init.zygote64_32.rc` (there is no
   init.zygote64.rc), an init.rc without the 32-bit BoringSSL self-tests
@@ -890,7 +895,8 @@ When `run/vendor.img` is already the released stock image, `cp run/vendor.img
 - `camcheck <subcommand>` runs as root through `undroid.shell()`.
   `camcheck gralloc` allocates and locks each format and usage the camera
   needs, at 640x480, 1280x720 and 320x240, and prints one line for each
-  with the planes `AHardwareBuffer_lockPlanes` returns.
+  with the planes `AHardwareBuffer_lockPlanes` returns. YV12 lines end with
+  ` | lock r=<n>`, the result of a plain `AHardwareBuffer_lock`.
 - `camcheck list` prints each camera the NDK's `ACameraManager` lists, as
   `CAMERA <id> facing=<back|front> level=<n> orientation=<n>`, then one
   `STREAM <id> fmt=0x<hex> <w>x<h>` line per output configuration. The NDK
@@ -971,20 +977,58 @@ E GRALLOC-GBM: Can not lock buffer, invalid format: 0x23
 Without a lock no app can read YUV camera frames. The shim
 (`docker/camera/gralloc-shim/gralloc_shim.c`) is installed as
 `/vendor/lib64/hw/gralloc.gbm.so`, and redroid's module becomes
-`gralloc.gbm_real.so`. It loads the real module from its own path, forwards
-every call with the real module's own pointer, and allocates 0x23 as
-`YCrCb_420_SP` (NV21, 0x11). `lockPlanes` on 0x23 then returns three planes:
-Y, then V and U interleaved, pixel stride 2. Apps that never use 0x23 see no
-change.
+`gralloc.gbm_real.so`. It loads the real module from its own path and
+forwards every call for its buffers with the real module's own pointer. It
+allocates two kinds of buffer itself:
 
-The shim also takes the real module's `name`, `author` and both API
-versions. Mesa picks how it reads gralloc handles by `common.name`: for
-"GBM Memory Allocator" it logs `Using gralloc header from
-libdrm/android/gralloc_handle.h` (tag MESA) and parses gbm_gralloc's
-handles. Under any other name it falls back to the generic path (`Using
-fallback gralloc implementation` alone), which changes how every app's EGL
-imports buffers. `test/e2e/camera.spec.mjs` checks that each process takes
-the libdrm path, as on the stock image.
+- `YCbCr_420_888` (0x23) and YV12 with any GPU or other non-CPU usage: three
+  gbm R8 buffers, one per plane, so the handle has three fds. `lockPlanes`
+  returns Y, Cb and Cr with pixel stride 1, each mapped from its own buffer.
+  Plain `lock()` is defined only for YV12 (gralloc.h forbids it on the
+  flexible 0x23). For YV12 it returns a copy in the single-buffer YV12
+  layout, and the last unlock writes a CPU-written copy back to the planes.
+  Locks are counted per imported handle, so the planes stay mapped until the
+  last concurrent lock is released. Read locks share a read-only mapping. A
+  write lock needs the handle to itself and returns -EBUSY otherwise. Mesa's
+  `lock_ycbcr` without CPU usage maps nothing and is tracked per thread, so its unlock
+  never ends a CPU lock.
+- BLOB, 0x23 and YV12 used only by the CPU, the camera or a video encoder: a
+  memfd, sealed against shrinking and growing. Every process maps the same
+  pages, and no GPU resource is involved. YUV in a memfd uses the YV12
+  layout (Y stride 16-aligned, chroma stride half of it, 16-aligned).
+
+`alloc` reports stride 0 for 0x23, as gralloc.h requires; the strides come
+from `lock_ycbcr`. For YV12 it reports the 16-aligned width, the stride of
+the single-buffer layout. Every other format goes to gbm_gralloc as before.
+
+Why one fd per plane: Mesa 24.0.8 reads a YUV buffer's planes from
+`lock_ycbcr` (usage 0) as offsets into one dma-buf, but its virgl driver only
+passes plane offsets to the host for blob resources
+(`src/gallium/drivers/virgl/virgl_resource.c`). gbm_gralloc's buffers are
+not blob resources, so every plane sampled from offset 0: decoded video
+showed green and pink tints, squashed to two thirds of its height, with
+chroma bands at the bottom. With one buffer per plane, every plane starts at
+the start of its own host resource. The usage-0 `lock_ycbcr` still returns
+Cb at offset 1 for YV12, because Mesa takes the chroma order from cr < cb
+and accepts YV12 only as Cr first. virgl ignores that offset only while
+these stay non-blob resources.
+
+Why a memfd: Codec2 passes compressed input (AAC frames, H.264 slices) in
+gralloc BLOB buffers that the app writes and `media.swcodec` reads. Backed
+by virgl resources, those CPU writes and reads in two processes went through
+the host with no ordering, so the decoder sometimes read stale bytes:
+`Invalid AAC stream`, then `aacDecoder_ConfigRaw decoderErr = 0x2003`, which
+stops ExoPlayer.
+
+The shim names itself "undroid gralloc shim" and copies only the real
+module's API versions. Mesa picks how it reads gralloc handles by
+`common.name`. For "GBM Memory Allocator" it parses gbm_gralloc's handle
+(`libdrm/android/gralloc_handle.h`), which asserts a single fd. Under any
+other name it logs `Using fallback gralloc implementation` (tag MESA) and
+reads every buffer through `lock_ycbcr` and the handle's fds. For RGBA that
+gives the same import as the libdrm path: pitch from the stride, no
+modifier. `test/e2e/camera.spec.mjs` checks that processes take the
+fallback path and that none takes the libdrm one.
 
 What redroid's gralloc.gbm.so is (`llvm-readelf` and `llvm-objdump` on the
 stock image's copy, SHA-256

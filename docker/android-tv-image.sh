@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Fit the WayDroid-ATV system image to Undroid: the guest's mount points, a
 # key map that makes the keyboard's Enter the remote's centre button, no
-# 32-bit userspace, and an image shrunk to its files.
-#   android-tv-image.sh system.img
+# 32-bit userspace, an image shrunk to its files, and a 64-bit mediaserver
+# from the phone's system image.
+#   android-tv-image.sh system.img phone-system.img
 # Loop-mounts, so run privileged (scripts/prepare-android-tv.sh does).
 set -euo pipefail
 
-image=${1:?usage: android-tv-image.sh system.img}
+image=${1:?usage: android-tv-image.sh system.img phone-system.img}
+phone=${2:?usage: android-tv-image.sh system.img phone-system.img}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 layout=/system/usr/keylayout
@@ -29,3 +31,4 @@ debugfs -R "cat $remote" "$image" > "$work/written.kl"
 cmp "$work/remote.kl" "$work/written.kl"
 
 "$(dirname "$0")/android-strip32.sh" "$image"
+"$(dirname "$0")/android-tv-media.sh" "$image" "$phone"

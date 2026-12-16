@@ -18,7 +18,7 @@
 - [Manrope](https://github.com/googlefonts/manrope) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono): the page's fonts.
 - The [Wisp protocol](https://github.com/MercuryWorkshop/wisp-protocol) by Mercury Workshop: how the relay carries the guest's TCP connections.
 - [LineageOS](https://lineageos.org/) and [Waydroid](https://waydro.id/): the images behind the Android 13 setup this started from.
-- [WayDroid-ATV](https://sourceforge.net/projects/waydroid-atv/): the TV page's system image, the LineageOS 23.2 VANILLA build of 2026-03-15 for ARM64. [LineageOS source](https://github.com/LineageOS). `scripts/prepare-android-tv.sh` adds two mount points and a remote key map, and removes the 32-bit files.
+- [WayDroid-ATV](https://sourceforge.net/projects/waydroid-atv/): the TV page's system image, the LineageOS 23.2 VANILLA build of 2026-03-15 for ARM64. [LineageOS source](https://github.com/LineageOS). `scripts/prepare-android-tv.sh` adds two mount points and a remote key map, removes the 32-bit files, and adds the phone image's 64-bit `mediaserver` and `libresourcemanagerservice.so` from AOSP with a stub `libmediaplayerservice.so`.
 - The TV build adds Just (Video) Player, Flicky and BlocksTV from F-Droid. [Versions, licenses and source archives](web/tv-apps.txt)
 
 ## Licenses

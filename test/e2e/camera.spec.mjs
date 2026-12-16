@@ -27,12 +27,12 @@ const planesOf = (line) =>
 		{ px: Number(px), row: Number(row), off: Number(off) },
 	]));
 
-const chromaInterleaved = (line) => {
+const chromaPlanar = (line) => {
 	const { p1, p2 } = planesOf(line);
-	return line.includes("| planes=3 ") && p1?.px === 2 && p2?.px === 2 && Math.abs(p1.off - p2.off) === 1;
+	return line.includes("| planes=3 ") && p1?.px === 1 && p2?.px === 1 && p1.off !== p2.off;
 };
 
-test("gralloc locks YCbCr_420_888", async ({ page }) => {
+test("gralloc locks YCbCr_420_888, and YV12 as one buffer", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
 	test.skip(!existsSync(camcheck), NO_CAMCHECK);
 	test.setTimeout(600_000);
@@ -41,18 +41,20 @@ test("gralloc locks YCbCr_420_888", async ({ page }) => {
 	const report = await shellOk(page, `${GUEST_CAMCHECK} gralloc`, 300);
 	const yuv = report.split("\n").filter((line) => line.includes(" fmt=0x23 "));
 	expect(yuv.length, report).toBeGreaterThan(0);
-	expect.soft(yuv.filter((line) => !chromaInterleaved(line))).toEqual([]);
+	expect.soft(yuv.filter((line) => !chromaPlanar(line))).toEqual([]);
+	const yv12 = report.split("\n").filter((line) => line.includes(" fmt=0x32315659 "));
+	expect(yv12.length, report).toBeGreaterThan(0);
+	expect.soft(yv12.filter((line) => !/ \| planes=3 .* \| lock r=0$/.test(line))).toEqual([]);
 	expect(await shellOk(page, `logcat -d | grep -F '${GBM_LOCK_ERROR}' || true`)).toBe("");
 });
 
-test("Mesa reads gralloc handles with libdrm's gralloc_handle.h, as on stock", async ({ page }) => {
+test("Mesa reads gralloc handles with its fallback reader, which imports one fd per plane", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
 	test.setTimeout(600_000);
 	await bootReady(page);
 	const log = await shellOk(page, "logcat -d -s MESA:*");
-	const libdrm = pidsLogging(log, MESA_LIBDRM_HANDLES);
-	expect(libdrm.size, log).toBeGreaterThan(0);
-	expect([...pidsLogging(log, MESA_FALLBACK)].filter((pid) => !libdrm.has(pid)), log).toEqual([]);
+	expect(pidsLogging(log, MESA_FALLBACK).size, log).toBeGreaterThan(0);
+	expect(pidsLogging(log, MESA_LIBDRM_HANDLES).size, log).toBe(0);
 });
 
 const clamp = (n) => Math.min(255, Math.max(0, n));
@@ -403,6 +405,7 @@ const VIDEO_PREVIEW_TIMEOUT_MS = 60_000;
 const RECORDING_TIMEOUT_MS = 60_000;
 const MIN_VIDEO_SAMPLES = 30;
 const MIN_VIDEO_SPAN_US = 3_000_000;
+const RECORDING_SPAN_MARGIN_MS = 500;
 
 const mediaPaths = async (page, kind) =>
 	[...(await shellOk(page, `content query --uri content://media/external/${kind}/media --projection _data`)).matchAll(/_data=(\S+)/g)].map(([, path]) => path);
@@ -462,8 +465,13 @@ test("camera2 app takes a photo and records video", async ({ page }) => {
 	const recordingSince = await guestClock(page);
 	await tapShutter();
 	await expect
+		.poll(() => recordedVideoFrames(page), { message: "Camera2's recording encodes a video frame", timeout: RECORDING_TIMEOUT_MS })
+		.toBeGreaterThan(0);
+	const firstFrameSeenAt = Date.now();
+	await expect
 		.poll(() => recordedVideoFrames(page), { message: `Camera2's recording reaches ${MIN_VIDEO_SAMPLES} video frames`, timeout: RECORDING_TIMEOUT_MS })
 		.toBeGreaterThanOrEqual(MIN_VIDEO_SAMPLES);
+	await page.waitForTimeout(Math.max(0, MIN_VIDEO_SPAN_US / 1000 + RECORDING_SPAN_MARGIN_MS - (Date.now() - firstFrameSeenAt)));
 	await tapShutter();
 	const video = await newMedia(page, "video", videosBefore);
 	const rates = await halLogSince(page, recordingSince, "fps");

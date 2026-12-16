@@ -8,6 +8,10 @@ const url = new URL("/tv/", process.env.UNDROID_BASE_URL || "http://127.0.0.1:87
 url.search = "?net=0&data=idb";
 const output = ".build/android-tv";
 const home = "org.lineageos.tv.launcher/.MainActivity";
+const colorBars = new URL("fixtures/color-bars.mp4", import.meta.url);
+const guestBars = "/data/local/tmp/color-bars.mp4";
+const BAR_ROWS = [90, 270, 450, 630];
+const BAR_COLORS = ["red", "green", "blue", "white"];
 await mkdir(output, { recursive: true });
 // A private context can exhaust its quota caching hosted disk pieces alongside /data.
 const browser = await chromium.launchPersistentContext("", { channel: "chrome", args: ["--use-gl=angle", "--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader"] });
@@ -30,6 +34,30 @@ async function capture(file) {
 	const { width, height, image } = await call("screenshot", { maxEdge: 1280, format: "png" });
 	expect([width, height]).toEqual([1280, 720]);
 	await writeFile(`${output}/${file}.png`, Buffer.from(image.split(",")[1], "base64"));
+}
+async function push(file, to) {
+	const chunks = (await readFile(file)).toString("base64").match(/.{1,6000}/g) ?? [];
+	await shell(`rm -f ${to}.b64`);
+	for (const chunk of chunks) await shell(`echo -n '${chunk}' >> ${to}.b64`);
+	await shell(`base64 -d ${to}.b64 > ${to} && rm ${to}.b64 && chmod 644 ${to}`);
+}
+const colorName = ([r, g, b]) =>
+	({ "1,0,0": "red", "0,1,0": "green", "0,0,1": "blue", "1,1,1": "white" })[[r, g, b].map((c) => Number(c > 160)).join(",")] ??
+	`rgb(${r},${g},${b})`;
+async function barColors() {
+	const { image } = await call("screenshot", { maxEdge: 1280, format: "png" });
+	const pixels = await page.evaluate(
+		async ([png, rows]) => {
+			const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+			const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+			const context = /** @type {OffscreenCanvasRenderingContext2D} */ (new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d"));
+			context.drawImage(bitmap, 0, 0);
+			// Just Player's first-run hint covers the bottom right of the video.
+			return rows.map((y) => [...context.getImageData(bitmap.width / 8, y, 1, 1).data.slice(0, 3)]);
+		},
+		[image.split(",")[1], BAR_ROWS],
+	);
+	return pixels.map(colorName);
 }
 async function setup() {
 	await expect.poll(foreground, { timeout: 90000 }).toMatch(/AddAccessoryActivity|org\.lineageos\.tv\.launcher\/\.MainActivity/);
@@ -74,6 +102,7 @@ try {
 	expect(await shell("getprop sys.boot_completed")).toBe("1");
 	expect(await shell("wm size")).toContain("1280x720");
 	expect(await shell("pm list features")).toContain("android.software.leanback_only");
+	expect(await shell("service check media.resource_manager")).toBe("Service media.resource_manager: found");
 	await page.locator("#screen-box").focus();
 	await setup();
 	const labels = async () => (await call("ui_tree")).nodes.map((node) => node.text);
@@ -107,6 +136,17 @@ try {
 	await waitActivity("app.undroid.testfixture/");
 	await page.getByRole("button", { name: "Home", exact: true }).click();
 	await waitActivity(home);
+	await push(colorBars, guestBars);
+	await shell("logcat -c");
+	await shell(`am start -a android.intent.action.VIEW -d file://${guestBars} -t video/mp4 -n com.brouken.player/.PlayerActivity`);
+	await waitActivity("com.brouken.player/");
+	await expect.poll(barColors, { timeout: 90000 }).toEqual(BAR_COLORS);
+	await capture("video");
+	const media = await shell("logcat -d | grep -E 'Created component \\[c2.android.aac.decoder\\]|Invalid AAC|decoderErr|E gralloc-shim' || true");
+	expect(media).toContain("Created component [c2.android.aac.decoder]");
+	expect(media.split("\n").filter((line) => !line.includes("Created component"))).toEqual([]);
+	await page.getByRole("button", { name: "Home", exact: true }).click();
+	await waitActivity(home);
 	if (process.argv.includes("--stremio")) {
 		await page.getByRole("button", { name: "Install Stremio" }).click();
 		await expect(page.locator("#apk-status")).toHaveText("Stremio installed. Turn on Internet to sign in.", { timeout: 240000 });
@@ -114,7 +154,7 @@ try {
 		await waitActivity("com.stremio.one/");
 		await capture("stremio");
 	}
-	console.log("TV boot, preinstalled apps, remote navigation, APK launch and Home passed.");
+	console.log("TV boot, preinstalled apps, remote navigation, APK launch, video playback and Home passed.");
 } finally {
 	await writeFile(`${output}/boot.log`, await page.locator("#log").textContent().catch(() => ""));
 	await browser.close();
