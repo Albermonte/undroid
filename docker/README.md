@@ -873,8 +873,13 @@ docker/redroid16-vendor.sh .build/camera/vendor-stock.img run/vendor.img
 pnpm exec playwright test test/e2e/camera.spec.mjs
 ```
 
-When `run/vendor.img` is already the released stock image, `cp run/vendor.img
-.build/camera/vendor-stock.img` replaces the first three lines.
+The `vendor.img` from `pnpm run fetch-images` already has the camera overlay,
+so `redroid16-vendor.sh` refuses it ("already has the camera overlay"). Run
+`redroid16-images.sh` for the stock image even when `run/` holds the released
+images. The `unkernel-work` volume then takes about 8 GB in the Docker VM.
+Unless you also build microG (`docker/microg/build.sh` uses it), `docker
+volume rm unkernel-work` frees that space once `vendor-stock.img` is copied
+out.
 
 - `build.sh` unzips the NDK and build-tools into the container on each run
   and takes about 4.5 minutes, most of it compiling the C++ that `aidl`
