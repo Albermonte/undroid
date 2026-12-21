@@ -64,6 +64,10 @@ async function load() {
 	const servers = [];
 	const connects = [];
 	const cache = new Map();
+	const clock = { offsetMs: 0 };
+	class ShiftedDate extends Date {
+		static now() { return Date.now() + clock.offsetMs; }
+	}
 	function WebSocketPair() {
 		const server = new FakeSocket();
 		servers.push(server);
@@ -76,7 +80,7 @@ async function load() {
 	}
 	TestResponse.redirect = (url, status) => Response.redirect(url, status);
 	const context = vm.createContext({
-		URL, Request, Headers, TextEncoder, TextDecoder, crypto, btoa, atob, setTimeout, clearTimeout, console,
+		URL, Request, Headers, TextEncoder, TextDecoder, crypto, btoa, atob, setTimeout, clearTimeout, console, Date: ShiftedDate,
 		Response: TestResponse, WebSocketPair, HTMLRewriter: FakeRewriter,
 		caches: { default: {
 			match: async (k) => cache.get(k.url)?.clone(),
@@ -100,7 +104,7 @@ async function load() {
 	});
 	await mod.evaluate();
 	const { default: worker } = /** @type {{ default: { fetch(req: Request, env: object): Promise<any> } }} */ (mod.namespace);
-	return { worker, servers, connects };
+	return { worker, servers, connects, clock };
 }
 
 const env = (extra = {}) => ({
@@ -193,6 +197,37 @@ test("relay: rate-limits opens per IP to 5 a minute", async () => {
 	assert.deepEqual(codes, [101, 101, 101, 101, 101, 429]);
 	const other = await token({ ip: "198.51.100.9" });
 	assert.equal((await worker.fetch(wisp({ tok: other, ip: "198.51.100.9" }), env())).status, 101);
+});
+
+test("relay: counts IPv6 opens per /64, so rotating addresses share one limit", async () => {
+	const { worker } = await load();
+	const open = async (ip) => (await worker.fetch(wisp({ tok: await token({ ip }), ip }), env())).status;
+	const codes = [];
+	for (let i = 1; i <= 6; i++) codes.push(await open(`2001:db8:1:98::${i.toString(16)}`));
+	assert.deepEqual(codes, [101, 101, 101, 101, 101, 429]);
+	assert.equal(await open("2001:db8:1:99::1"), 101);
+});
+
+test("relay: opens refused for a bad token do not spend the client's caps", async () => {
+	const { worker, clock } = await load();
+	for (let minute = 0; minute < 5; minute++) {
+		clock.offsetMs = minute * 61_000;
+		for (let i = 0; i < 5; i++) assert.equal((await worker.fetch(wisp({ tok: "bad" }), env())).status, 403);
+	}
+	assert.equal((await worker.fetch(wisp({ tok: await token() }), env())).status, 101);
+});
+
+test("relay: caps opens per client to 20 an hour", async () => {
+	const { worker, clock } = await load();
+	const tok = await token({ exp: Math.floor(Date.now() / 1000) + 3 * 3600 });
+	const codes = [];
+	for (let minute = 0; minute < 5; minute++) {
+		clock.offsetMs = minute * 61_000;
+		for (let i = 0; i < 5; i++) codes.push((await worker.fetch(wisp({ tok }), env())).status);
+	}
+	assert.deepEqual(codes, [...Array(20).fill(101), 429, 429, 429, 429, 429]);
+	clock.offsetMs = 3601_000;
+	assert.equal((await worker.fetch(wisp({ tok }), env())).status, 101);
 });
 
 test("session: starts with CONTINUE for a 128-packet buffer", async () => {

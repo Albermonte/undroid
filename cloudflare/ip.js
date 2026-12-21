@@ -114,3 +114,11 @@ export function inCidr(ip, cidr) {
 	const shift = width - BigInt(cidr.bits);
 	return BigInt(a.n) >> shift === BigInt(cidr.ip.n) >> shift;
 }
+
+/** The network a client's opens count against: its IPv4 address, or its IPv6 /64 (one subscriber, however many addresses it rotates through). */
+export function clientNetwork(text) {
+	const ip = parseIp(text);
+	if (!ip || ip.v === 4) return String(text).trim();
+	const top = ip.n >> 64n;
+	return `${[48n, 32n, 16n, 0n].map((s) => ((top >> s) & 0xffffn).toString(16)).join(":")}::/64`;
+}

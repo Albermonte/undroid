@@ -5,20 +5,25 @@
 // opened from Cloudflare's network with connect().
 //
 // Abuse limits: Origin must be this site; the HTML the Worker serves mints an
-// IP-bound HMAC token (cookie + meta) that /wisp/ must present; per-IP rate
-// limit on opens; and the session's own limits (wisp.js). Origin alone is not
-// enough: any client can send it.
+// IP-bound HMAC token (cookie + meta) that /wisp/ must present; rate limits
+// on opens per IPv4 address or IPv6 /64, per minute and per hour; and the
+// session's own limits (wisp.js). Origin alone is not enough: any client
+// can send it.
 import { connect } from "cloudflare:sockets";
 import { wispSession } from "./wisp.js";
 import { cloudflareDenied } from "./cloudflare-address.js";
+import { clientNetwork } from "./ip.js";
 import { fetchApk, isApkPath } from "./apk.js";
 import { newNonce, pageCsp } from "./csp.js";
 
 /** How long a page-issued relay token is valid (covers boot + reconnects). */
 const WISP_TOKEN_TTL_S = 24 * 60 * 60;
-/** Opens of /wisp/ per client IP in WISP_RATE_PERIOD_S. */
+/** Opens of /wisp/ per client network (clientNetwork) in WISP_RATE_PERIOD_S. */
 const WISP_RATE_LIMIT = 5;
 const WISP_RATE_PERIOD_S = 60;
+/** Opens of /wisp/ per client network in WISP_HOURLY_PERIOD_S. */
+const WISP_HOURLY_LIMIT = 20;
+const WISP_HOURLY_PERIOD_S = 60 * 60;
 
 const clientIp = (req) => req.headers.get("CF-Connecting-IP") || "";
 
@@ -74,17 +79,9 @@ async function wispTokenOk(secret, ip, token) {
 	}
 }
 
-/** Per-IP cap on relay opens. The WISP binding is the paid limiter; Cache API always runs too (WebSocket upgrades are a poor fit for the binding alone). */
-async function wispAllowed(req, env) {
-	const ip = clientIp(req) || "0";
-	if (env.WISP?.limit) {
-		try {
-			const { success } = await env.WISP.limit({ key: ip });
-			if (!success) return false;
-		} catch { /* local / unset binding */ }
-	}
+async function underCacheLimit(req, window, client, limit, periodS) {
 	const cache = caches.default;
-	const key = new Request(new URL(`/.wisp-rl/${encodeURIComponent(ip)}`, req.url));
+	const key = new Request(new URL(`/.wisp-rl/${window}/${encodeURIComponent(client)}`, req.url));
 	const now = Date.now();
 	const hit = await cache.match(key);
 	let n = 1, start = now;
@@ -92,13 +89,26 @@ async function wispAllowed(req, env) {
 		const [c, t] = String(await hit.text()).split(":");
 		start = Number(t) || now;
 		n = (Number(c) || 0) + 1;
-		if (now - start > WISP_RATE_PERIOD_S * 1000) { n = 1; start = now; }
+		if (now - start > periodS * 1000) { n = 1; start = now; }
 	}
-	if (n > WISP_RATE_LIMIT) return false;
+	if (n > limit) return false;
 	await cache.put(key, new Response(`${n}:${start}`, {
-		headers: { "Cache-Control": `max-age=${WISP_RATE_PERIOD_S}` },
+		headers: { "Cache-Control": `max-age=${periodS}` },
 	}));
 	return true;
+}
+
+/** Per-client caps on relay opens, a client being an IPv4 address or an IPv6 /64. The WISP binding is the paid limiter; Cache API always runs too (WebSocket upgrades are a poor fit for the binding alone), and alone holds the hourly cap (the binding's period is 10 or 60 s). */
+async function wispAllowed(req, env) {
+	const client = clientNetwork(clientIp(req) || "0");
+	if (env.WISP?.limit) {
+		try {
+			const { success } = await env.WISP.limit({ key: client });
+			if (!success) return false;
+		} catch { /* local / unset binding */ }
+	}
+	return await underCacheLimit(req, "minute", client, WISP_RATE_LIMIT, WISP_RATE_PERIOD_S)
+		&& await underCacheLimit(req, "hour", client, WISP_HOURLY_LIMIT, WISP_HOURLY_PERIOD_S);
 }
 
 export default {
@@ -160,7 +170,6 @@ async function relay(req, env, url) {
 	if (req.headers.get("Upgrade")?.toLowerCase() !== "websocket")
 		return new Response("Wisp relay: WebSocket only\n", { status: 426 });
 	if (!allowedOrigin(req.headers.get("Origin") || "", env)) return new Response("forbidden\n", { status: 403 });
-	if (!(await wispAllowed(req, env))) return new Response("rate limited\n", { status: 429 });
 	const local = env.ALLOW_LOCAL === "1" && /^(localhost|127\.0\.0\.1)$/.test(new URL(req.url).hostname);
 	if (!local) {
 		if (!env.WISP_SECRET) return new Response("relay misconfigured\n", { status: 503 });
@@ -168,6 +177,7 @@ async function relay(req, env, url) {
 		if (!(await wispTokenOk(env.WISP_SECRET, clientIp(req), presented)))
 			return new Response("forbidden\n", { status: 403 });
 	}
+	if (!(await wispAllowed(req, env))) return new Response("rate limited\n", { status: 429 });
 	const [client, server] = Object.values(new WebSocketPair());
 	server.accept();
 	wispSession(server, connect, { cloudflareDenied });

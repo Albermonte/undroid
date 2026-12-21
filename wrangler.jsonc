@@ -35,8 +35,9 @@
     // undroid.run). Public; the Worker inserts the beacon into the HTML.
     "CF_BEACON_TOKEN": ""
   },
-  // Per-IP cap on /wisp/ opens (Workers Paid). The Worker also has a Cache API
-  // fallback so local/free still limits. Disk pieces stay edge-cached; HTML is
+  // Per-minute cap on /wisp/ opens per IPv4 address or IPv6 /64 (Workers Paid).
+  // The Worker also counts in the Cache API, so local/free still limits, and
+  // there alone holds the hourly cap. Disk pieces stay edge-cached; HTML is
   // private so the relay token is not served from cache.
   "ratelimits": [
     {
