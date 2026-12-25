@@ -211,9 +211,22 @@ function wireInput(vm, canvas, keyboard) {
 	canvas.addEventListener("contextmenu", (e) => {
 		if (!onOverlay(e)) e.preventDefault();
 	});
+	const pixelsPerUnit = [1, 100 / 3, 800]; // pixels, lines, pages
+	let lastWheel = 0, distance = 0, sent = 0;
 	canvas.addEventListener("wheel", (e) => {
-		ev()?.tabletWheel(e.deltaY < 0 ? 1 : -1);
 		e.preventDefault();
+		if (!e.deltaY) return;
+		const direction = Math.sign(e.deltaY);
+		if (e.timeStamp - lastWheel > 150 || direction !== Math.sign(distance)) {
+			distance = 0;
+			sent = 0;
+		}
+		lastWheel = e.timeStamp;
+		distance += pixelsPerUnit[e.deltaMode] * e.deltaY;
+		// Send even a small first notch immediately and count it toward the total.
+		const steps = Math.max(1, Math.floor(Math.abs(distance) / 100));
+		if (steps > sent) ev()?.tabletWheel(-direction * (steps - sent));
+		sent = steps;
 	}, { passive: false });
 	document.addEventListener("visibilitychange", () => {
 		if (document.hidden) touch.lift();
