@@ -41,25 +41,15 @@ Tested in Chrome. The page needs WebGL 2 and cross-origin isolation, which the s
 
 ## Run it
 
-Needs Node 24 or newer.
+You need Node 24.2 or newer and pnpm.
 
 ```sh
-pnpm install
-pnpm run fetch-alpine
-pnpm run fetch-images
-pnpm run dev
+pnpm start
 ```
 
-The page is at <http://127.0.0.1:8788/>. `fetch-alpine` downloads the Alpine image this version of unkernel publishes; `web/android.js` pins its filename. `fetch-images` downloads the kernel and Android images that `images.json` pins. `pnpm run dev` prints whichever of these are missing:
+The first run installs dependencies, downloads Alpine and the images pinned in `images.json` (about 4 GB unpacked), and serves the page at <http://127.0.0.1:8788/>. If a download stops, run `pnpm start` again. It checks and reuses completed files.
 
-| file | where |
-| --- | --- |
-| `kernel.wasm`, `base.cpio` | `run/` |
-| `system.img`, `vendor.img` | `run/` |
-| `data-redroid16-preboot-3.kwsparse.gz` | `run/` |
-| `alpine.erofs` | `distros/` |
-
-When upgrading from Unkernel `b033dc7` or `8a09fc1`, move the old `run/kernel.wasm` and `run/base.cpio` aside before running the commands above. If your system image predates bundled F-Droid, move `run/system.img` aside as well. You can reuse the vendor image and the `/data` template.
+To serve your own builds in `run/`, use `pnpm run dev`. It skips the downloads and image checks.
 
 To rebuild the Android kernel or images, follow the [build instructions](docker/README.md#build-the-android-kernel). The kernel patches are in `patches/kernel/` and `patches/unkernel/`.
 

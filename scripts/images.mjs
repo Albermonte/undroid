@@ -44,16 +44,17 @@ async function sha256File(path) {
 
 const matchesPin = async (path, pin) => statSync(path).size === pin.size && (await sha256File(path)) === pin.sha256;
 
-export async function fetchImages({ manifest, dir, log = console.log }) {
+export async function fetchImages({ manifest = JSON.parse(readFileSync(MANIFEST, "utf8")), dir = RUN, log = console.log } = {}) {
 	mkdirSync(dir, { recursive: true });
+	const downloads = new AbortController();
 	await Promise.all(Object.entries(manifest.files).map(async ([name, pin]) => {
 		const dest = join(dir, name);
 		if (existsSync(dest)) {
 			if (await matchesPin(dest, pin)) return log(`${name}: already pinned version`);
-			throw new Error(`${dest} differs from images.json; move it away, or publish it with pnpm run publish-images`);
+			throw new Error(`${dest} differs from images.json, so move it aside first`);
 		}
 		const url = `${manifest.release}/${name}.zst`;
-		const res = await fetch(url);
+		const res = await fetch(url, { signal: downloads.signal });
 		if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
 		const part = `${dest}.${randomUUID()}.part`;
 		const hash = createHash("sha256");
@@ -62,13 +63,18 @@ export async function fetchImages({ manifest, dir, log = console.log }) {
 			const sha256 = hash.digest("hex");
 			const size = statSync(part).size;
 			if (sha256 !== pin.sha256 || size !== pin.size)
-				throw new Error(`${name}: got sha256 ${sha256} (${size} bytes), images.json pins ${pin.sha256} (${pin.size} bytes)`);
+				throw new Error(`${name} failed its sha256 or size check`, {
+					cause: new Error(`got ${sha256} (${size} bytes), images.json pins ${pin.sha256} (${pin.size} bytes)`),
+				});
 			renameSync(part, dest);
 		} finally {
 			rmSync(part, { force: true });
 		}
 		log(`${name}: ${(pin.size / 1048576).toFixed(1)} MiB`);
-	}));
+	})).catch((error) => {
+		downloads.abort();
+		throw error;
+	});
 }
 
 /** @param {string} tag @param {string[]} names @param {string[]} assetNames the asset names the release has */
@@ -130,7 +136,7 @@ async function publish() {
 
 if (import.meta.main) {
 	const command = process.argv[2];
-	if (command === "fetch") await fetchImages({ manifest: JSON.parse(readFileSync(MANIFEST, "utf8")), dir: RUN });
+	if (command === "fetch") await fetchImages();
 	else if (command === "publish") await publish();
 	else {
 		console.error("usage: node scripts/images.mjs fetch|publish");

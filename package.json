@@ -10,6 +10,7 @@
     "node": ">=24.2"
   },
   "scripts": {
+    "start": "node scripts/start.mjs",
     "dev": "node scripts/serve.mjs",
     "bridge": "node scripts/bridge.mjs",
     "bridge:pack": "node scripts/pack-bridge.mjs",
