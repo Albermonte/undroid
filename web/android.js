@@ -852,14 +852,26 @@ function download(blob, name) {
 	setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
 }
 const IMPORT_WAIT_MS = 10_000;
-function importInWorker(bytes, o) {
+function inDiskWorker(message, transfer = [], onWaiting = () => {}) {
 	const worker = new Worker(new URL("./agent/disk-worker.js", import.meta.url), { type: "module" });
 	return new Promise((resolve, reject) => {
-		worker.onmessage = ({ data }) => (data.ok ? resolve(data.blocks) : reject(new Error(data.message)));
+		worker.onmessage = ({ data }) => (data.waiting ? onWaiting() : data.ok ? resolve(data) : reject(new Error(data.message)));
 		worker.onerror = (e) => reject(new Error(e.message || "the disk worker did not start"));
-		worker.postMessage({ op: "import", bytes, ...o }, [bytes]);
+		worker.postMessage(message, transfer);
 	}).finally(() => worker.terminate());
 }
+const importInWorker = (bytes, o) => inDiskWorker({ op: "import", bytes, ...o }, [bytes]).then((done) => done.blocks);
+/**
+ * The lock says no other tab has /data. The kernel worker of the page before
+ * this one (a reload, a reboot, a factory reset, a closed tab) may still have
+ * it open: the browser ends a busy worker seconds after its page. Wait for it,
+ * or the reset fails and the kernel boots on a disk in memory.
+ */
+const dataClosed = () =>
+	inDiskWorker({ op: "closed", disks: [DATA.version, ...DATA.earlier].map((version) => `${DATA.name}-${version}`) }, [], () => {
+		log("/data: still open in the page before this one, waiting for it to close");
+		ui.detail("Closing the previous session…");
+	});
 async function restoreCheckpoint({ name, untrusted }, backend) {
 	const stored = await store.get(name);
 	if (!stored) throw new Error(`no checkpoint named "${name}" in this browser`);
@@ -1220,6 +1232,7 @@ async function main() {
 	lockHeld = true;
 	const backend = await dataBackend();
 	storageBackend = backend;
+	if (backend === "opfs") await dataClosed();
 	const pending = local && peekPending(local, backend);
 	if (pending?.kind === "reset") {
 		ui.stage("Erasing the device…", 4);
