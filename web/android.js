@@ -211,9 +211,16 @@ function wireInput(vm, canvas, keyboard) {
 	canvas.addEventListener("contextmenu", (e) => {
 		if (!onOverlay(e)) e.preventDefault();
 	});
+	// One notch is 100 CSS pixels or three lines. Keep sub-notch trackpad motion.
+	const pixelsPerUnit = [1, 100 / 3, 800]; // pixels, lines, pages
+	let scroll = 0;
 	canvas.addEventListener("wheel", (e) => {
-		ev()?.tabletWheel(e.deltaY < 0 ? 1 : -1);
 		e.preventDefault();
+		scroll += pixelsPerUnit[e.deltaMode] * e.deltaY;
+		const clicks = Math.trunc(scroll / 100);
+		if (!clicks) return;
+		scroll -= clicks * 100;
+		ev()?.tabletWheel(-clicks);
 	}, { passive: false });
 	document.addEventListener("visibilitychange", () => {
 		if (document.hidden) touch.lift();
