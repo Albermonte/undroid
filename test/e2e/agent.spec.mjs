@@ -291,6 +291,35 @@ test("a reset marker left by a closed tab runs in the next one", async ({ page, 
 	expect((await shell(next, { cmd: "ls /data/local/tmp/undroid-marker" })).exitCode).not.toBe(0);
 });
 
+test("a factory reset waits for a worker that still has the disk open", async ({ page, context }) => {
+	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+	test.setTimeout(900_000);
+	// The kernel worker of a page that is gone keeps /data open a moment
+	// longer. Here a worker of a tab without the lock does, until that tab closes.
+	const other = await context.newPage();
+	await other.goto("/?idle=1");
+	await other.evaluate(async () => {
+		const source = `const all = await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk", { create: true });
+			const disk = await all.getDirectoryHandle("redroid16-data-preboot-3", { create: true });
+			self.held = await (await disk.getFileHandle("meta", { create: true })).createSyncAccessHandle();
+			postMessage("open");`;
+		const worker = new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" })), { type: "module" });
+		await new Promise((resolve, reject) => {
+			worker.onmessage = resolve;
+			worker.onerror = (e) => reject(new Error(e.message || "the worker did not start"));
+		});
+		/** @type {any} */ (window).holder = worker;
+	});
+	await page.goto("/?idle=1");
+	await page.evaluate(() => localStorage.setItem("undroid:pending:opfs", JSON.stringify({ kind: "reset", backend: "opfs" })));
+	await page.goto("/");
+	await expect(page.locator("#log")).toContainText("/data: still open in the page before this one", { timeout: 120_000 });
+	await expect(page.locator("#error")).toBeHidden();
+	await other.close();
+	await expect(page.locator("#log")).toContainText("/data: erased by a factory reset (opfs)", { timeout: 120_000 });
+	expect(await page.evaluate(() => localStorage.getItem("undroid:pending:opfs"))).toBeNull();
+});
+
 test("factory_reset works on the error page of a failed restore", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
 	test.setTimeout(900_000);
