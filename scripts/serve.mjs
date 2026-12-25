@@ -226,7 +226,7 @@ attachWisp(server);
 
 server.on("error", (/** @type {NodeJS.ErrnoException} */ err) => {
 	if (err.code === "EADDRINUSE") {
-		console.error(`127.0.0.1:${port} is already in use. Stop that server, or run with UNDROID_PORT set to a free port.`);
+		console.error(`127.0.0.1:${port} is already in use, so stop that server or set UNDROID_PORT to a free port.`);
 		process.exit(1);
 	}
 	throw err;

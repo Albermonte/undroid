@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -40,4 +41,33 @@ test("fetch-alpine replaces a regular file and an existing link", (t) => {
 	assert.equal(lstatSync(dest).isSymbolicLink(), true);
 	run(root);
 	assert.equal(readlinkSync(dest), published);
+});
+
+test("start checks local images before serving and leaves custom builds alone", (t) => {
+	const { root, dest, published } = fixture(t);
+	for (const file of ["start.mjs", "images.mjs"]) {
+		copyFileSync(new URL(`../../scripts/${file}`, import.meta.url), join(root, "scripts", file));
+	}
+	writeFileSync(join(root, "scripts/serve.mjs"), 'console.log("server started");');
+	mkdirSync(join(root, "bin"));
+	writeFileSync(join(root, "bin/pnpm"), '#!/bin/sh\n[ "$1 $2" = "install --frozen-lockfile" ]\n', { mode: 0o755 });
+	const start = () => spawnSync(process.execPath, ["scripts/start.mjs"], {
+		cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}` },
+	});
+	const pin = { size: 6, sha256: createHash("sha256").update("kernel").digest("hex") };
+	writeFileSync(join(root, "images.json"), JSON.stringify({ files: { "kernel.wasm": pin } }));
+	mkdirSync(join(root, "run"));
+	const kernel = join(root, "run/kernel.wasm");
+	writeFileSync(kernel, "custom");
+	const stale = start();
+	assert.equal(stale.status, 1);
+	assert.match(stale.stderr, /kernel\.wasm.*move/i);
+	assert.doesNotMatch(stale.stdout, /server started/);
+	assert.equal(readFileSync(kernel, "utf8"), "custom");
+
+	writeFileSync(kernel, "kernel");
+	const ready = start();
+	assert.equal(ready.status, 0, ready.stderr);
+	assert.equal(readlinkSync(dest), published);
+	assert.match(ready.stdout, /server started/);
 });

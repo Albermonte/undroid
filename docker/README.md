@@ -3,8 +3,8 @@
 ## Build the Android kernel
 
 The page boots an Android SMP kernel built with Undroid's patches. To run
-the published build, use the commands in the [README](../README.md#run-it).
-To rebuild it, start from the Undroid repo root with Node 24, pnpm and an
+the published build, use the command in the [README](../README.md#run-it).
+To rebuild it, start from the Undroid repo root with Node 24.2 or newer, pnpm and an
 arm64 Docker builder.
 Use a fresh source directory and a fresh Docker volume for each release.
 The Linux kernel source needs a case-sensitive filesystem.
