@@ -8,7 +8,30 @@
 // Cache API: a return visit downloads nothing it has read before.
 const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 const CACHE = "img-pieces-v2";
+const MEM_MAX = 16;
 const manifests = new Map();
+const mem = new Map();
+let cachePromise = null;
+
+const openCache = () =>
+	(cachePromise ??= caches.open(CACHE).catch((err) => {
+		cachePromise = null;
+		throw err;
+	}));
+
+function memGet(url) {
+	const bytes = mem.get(url);
+	if (!bytes) return null;
+	mem.delete(url);
+	mem.set(url, bytes);
+	return bytes;
+}
+
+function memSet(url, bytes) {
+	mem.delete(url);
+	mem.set(url, bytes);
+	if (mem.size > MEM_MAX) mem.delete(mem.keys().next().value);
+}
 
 sw.addEventListener("install", () => sw.skipWaiting());
 sw.addEventListener("activate", (e) => {
@@ -24,13 +47,22 @@ const RETRY_PAUSES_MS = [500, 1000, 2000];
 const isTransient = (status) => status >= 500 || status === 408 || status === 429;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function fetchBody(url, init) {
+async function fetchBody(url, init, decompress = false) {
 	for (let tries = 0; ; tries++) {
 		const last = tries === RETRY_PAUSES_MS.length;
 		let status;
 		try {
 			const r = await fetch(url, init);
-			if (r.ok) return new Uint8Array(await r.arrayBuffer());
+			if (r.ok) {
+				if (decompress && r.body) {
+					const out = await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+					return new Uint8Array(out);
+				}
+				const bytes = new Uint8Array(await r.arrayBuffer());
+				if (!decompress) return bytes;
+				const out = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+				return new Uint8Array(out);
+			}
 			status = r.status;
 		} catch (err) {
 			if (last) throw err;
@@ -62,7 +94,11 @@ async function manifest(base) {
 async function prune(base, version) {
 	const all = new URL(`${base}/`, location.href).href;
 	const keep = new URL(`${base}/${version}/`, location.href).href;
-	const cache = await caches.open(CACHE);
+	for (const k of mem.keys()) {
+		const href = new URL(k, location.href).href;
+		if (href.startsWith(all) && !href.startsWith(keep)) mem.delete(k);
+	}
+	const cache = await openCache();
 	for (const req of await cache.keys()) {
 		if (req.url.startsWith(all) && !req.url.startsWith(keep)) await cache.delete(req);
 	}
@@ -75,21 +111,16 @@ const inflight = new Map();
 const AHEAD = 8;
 const pieceUrl = (base, m, i) => `${base}/${m.version}/${String(i).padStart(6, "0")}`;
 
-async function gunzip(bytes) {
-	const out = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-	return new Uint8Array(out);
-}
-
 function download(url, encoded, length, waitUntil) {
 	let p = inflight.get(url);
 	if (!p) {
 		p = (async () => {
-			let bytes = await fetchBody(url);
-			if (encoded) bytes = await gunzip(bytes);
+			const bytes = await fetchBody(url, undefined, encoded);
 			if (bytes.length !== length) throw new Error(`${url}: ${bytes.length} bytes, not ${length}`);
+			memSet(url, bytes);
 			return bytes;
 		})();
-		const stored = p.then(async (bytes) => (await caches.open(CACHE)).put(url, new Response(bytes))).catch(() => {}); // full storage: still served
+		const stored = p.then(async (bytes) => (await openCache()).put(url, new Response(bytes))).catch(() => {}); // full storage: still served
 		waitUntil(stored);
 		inflight.set(url, p);
 		stored.finally(() => inflight.delete(url));
@@ -98,25 +129,37 @@ function download(url, encoded, length, waitUntil) {
 }
 
 async function cached(url) {
-	const r = await (await caches.open(CACHE)).match(url);
-	return r ? new Uint8Array(await r.arrayBuffer()) : null;
+	const hit = memGet(url);
+	if (hit) return hit;
+	const r = await (await openCache()).match(url);
+	if (!r) return null;
+	const bytes = new Uint8Array(await r.arrayBuffer());
+	memSet(url, bytes);
+	return bytes;
 }
 
 async function piece(base, m, i, waitUntil) {
-	const length = (i) => Math.min(m.piece, m.size - i * m.piece);
+	const length = (idx) => Math.min(m.piece, m.size - idx * m.piece);
 	if (m.zero.has(i)) return new Uint8Array(length(i));
 	const url = pieceUrl(base, m, i);
-	const have = inflight.has(url) ? null : await cached(url);
+	const memHit = memGet(url);
+	if (memHit) return memHit;
+	const pending = inflight.get(url);
+	if (pending) return pending;
+	const have = await cached(url);
 	if (have) return have;
-	const encoded = (i) => m.encoding === "gzip" && !m.plain.has(i);
+	const raced = inflight.get(url);
+	if (raced) return raced;
+	const encoded = (idx) => m.encoding === "gzip" && !m.plain.has(idx);
+	const p = download(url, encoded(i), length(i), waitUntil);
 	// A miss: read the next pieces ahead too (Android reads files mostly in order)
 	for (let k = i + 1; k <= i + AHEAD && k * m.piece < m.size; k++) {
 		if (m.zero.has(k)) continue;
 		const u = pieceUrl(base, m, k);
-		if (inflight.has(u)) continue;
+		if (mem.has(u) || inflight.has(u)) continue;
 		waitUntil(cached(u).then((c) => c || download(u, encoded(k), length(k), waitUntil)).catch(() => {}));
 	}
-	return download(url, encoded(i), length(i), waitUntil);
+	return p;
 }
 
 async function serve(req, base, waitUntil) {
@@ -135,13 +178,20 @@ async function serve(req, base, waitUntil) {
 	if (start > end || start >= m.size) {
 		return new Response(null, { status: 416, headers: { "content-range": `bytes */${m.size}` } });
 	}
-	const out = new Uint8Array(end - start + 1);
 	const p0 = Math.floor(start / m.piece), p1 = Math.floor(end / m.piece);
-	const parts = await Promise.all(Array.from({ length: p1 - p0 + 1 }, (_, k) => piece(base, m, p0 + k, waitUntil)));
-	for (let k = 0; k < parts.length; k++) {
-		const pStart = (p0 + k) * m.piece;
-		const from = Math.max(start, pStart), to = Math.min(end, pStart + parts[k].length - 1);
-		out.set(parts[k].subarray(from - pStart, to - pStart + 1), from - start);
+	let out;
+	if (p0 === p1) {
+		const part = await piece(base, m, p0, waitUntil);
+		const off = start - p0 * m.piece;
+		out = part.subarray(off, off + (end - start + 1));
+	} else {
+		out = new Uint8Array(end - start + 1);
+		const parts = await Promise.all(Array.from({ length: p1 - p0 + 1 }, (_, k) => piece(base, m, p0 + k, waitUntil)));
+		for (let k = 0; k < parts.length; k++) {
+			const pStart = (p0 + k) * m.piece;
+			const from = Math.max(start, pStart), to = Math.min(end, pStart + parts[k].length - 1);
+			out.set(parts[k].subarray(from - pStart, to - pStart + 1), from - start);
+		}
 	}
 	return new Response(out, {
 		status: whole ? 200 : 206,

@@ -27,18 +27,23 @@ function site({ name = "disk", piece = 1024, size = 3 * 1024 + 300, zero = [1], 
 
 function cacheStorage({ put = async (m, k, res) => { m.set(k, res); } } = {}) {
 	const stores = new Map();
+	const stats = { opens: 0, matches: 0 };
 	const key = (r) => new URL(typeof r === "string" ? r : r.url, ORIGIN).href;
 	const open = async (name) => {
+		stats.opens++;
 		if (!stores.has(name)) stores.set(name, new Map());
 		const m = stores.get(name);
 		return {
-			match: async (r) => m.get(key(r))?.clone(),
+			match: async (r) => {
+				stats.matches++;
+				return m.get(key(r))?.clone();
+			},
 			put: async (r, res) => put(m, key(r), res),
 			keys: async () => [...m.keys()].map((u) => new Request(u)),
 			delete: async (r) => m.delete(key(r)),
 		};
 	};
-	return { open, keys: async () => [...stores.keys()], delete: async (n) => stores.delete(n), stores };
+	return { open, keys: async () => [...stores.keys()], delete: async (n) => stores.delete(n), stores, stats };
 }
 
 function load(files, { put = undefined, failures = new Map() } = {}) {
@@ -132,6 +137,36 @@ test("keeps pieces: a repeat read downloads nothing", async () => {
 	const res = await sw.get("/img/disk.img", { range: "bytes=0-3371" });
 	assert.deepEqual(await body(res), bytes);
 	assert.equal(sw.fetched.length, before);
+});
+
+test("serves repeat reads of a hot piece from memory and opens the cache once", async () => {
+	const { bytes, files } = site({ piece: 1024, size: 1024 * 4, zero: [], plain: [] });
+	const sw = load(files);
+	assert.deepEqual(await body(await sw.get("/img/disk.img", { range: "bytes=0-255" })), bytes.slice(0, 256));
+	await settle();
+	const opensBefore = sw.caches.stats.opens;
+	const matchesBefore = sw.caches.stats.matches;
+	assert.deepEqual(await body(await sw.get("/img/disk.img", { range: "bytes=256-511" })), bytes.slice(256, 512));
+	assert.deepEqual(await body(await sw.get("/img/disk.img", { range: "bytes=512-1023" })), bytes.slice(512, 1024));
+	assert.equal(sw.caches.stats.opens, 1);
+	assert.equal(sw.caches.stats.opens, opensBefore);
+	assert.equal(sw.caches.stats.matches, matchesBefore);
+});
+
+test("short-circuits concurrent reads of an in-flight piece without extra cache lookups", async () => {
+	const { bytes, files } = site({ piece: 1024, size: 1024 * 10, zero: [], plain: [] });
+	const sw = load(files);
+	const [a, b, c] = await Promise.all([
+		sw.get("/img/disk.img", { range: "bytes=0-255" }),
+		sw.get("/img/disk.img", { range: "bytes=256-511" }),
+		sw.get("/img/disk.img", { range: "bytes=512-767" }),
+	]);
+	assert.deepEqual(await body(a), bytes.slice(0, 256));
+	assert.deepEqual(await body(b), bytes.slice(256, 512));
+	assert.deepEqual(await body(c), bytes.slice(512, 768));
+	await settle();
+	assert.equal(sw.caches.stats.opens, 1);
+	assert.ok(sw.caches.stats.matches <= 11, `expected <= 11 cache matches, got ${sw.caches.stats.matches}`);
 });
 
 test("refuses a piece that arrives short and does not keep it", async () => {
