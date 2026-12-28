@@ -11,9 +11,12 @@ A=/android
 [ -x $A/system/bin/init ] || { echo "android-init.sh: no Android init at $A/system/bin/init (is system.img attached?)"; exit 1; }
 if [ "${UNDROID_UNTRUSTED_DATA:-0}" = 1 ]; then
 	grep -q "^/dev/[^ ]* $A/data ext4 " /proc/mounts || { echo "untrusted data disk did not mount"; exit 5; }
-	rm -rf $A/data/misc/undroid-webview.path $A/data/system/environ/classpath
+	rm -rf $A/data/misc/undroid-webview.path $A/data/system/environ/classpath \
+		$A/data/misc/apexdata/com.android.art/dalvik-cache
 	rm -rf $A/data/app/*/com.android.webview-* $A/data/app/com.android.webview-*
-	for p in $A/data/misc/undroid-webview.path $A/data/system/environ/classpath $A/data/app/*/com.android.webview-* $A/data/app/com.android.webview-*; do
+	for p in $A/data/misc/undroid-webview.path $A/data/system/environ/classpath \
+		$A/data/misc/apexdata/com.android.art/dalvik-cache \
+		$A/data/app/*/com.android.webview-* $A/data/app/com.android.webview-*; do
 		{ [ -e "$p" ] || [ -L "$p" ]; } && { echo "untrusted scrub failed: $p"; exit 4; }
 	done
 fi
@@ -224,6 +227,36 @@ for prop in $A/vendor/build.prop $A/system/build.prop $A/build.prop; do
 	mount --bind /tmp/zygote-prop.$i "$prop"
 	echo "ro.zygote: zygote64_32 (${prop#$A})"
 done
+# Without fs-verity in the kernel, odsign deletes /data's dalvik-cache on every boot.
+if [ -x $A/system/bin/odsign ] && ! grep -q " $A/system/bin/odsign " /proc/mounts; then
+	if [ "${UNDROID_UNTRUSTED_DATA:-0}" = 1 ]; then
+		cat > /tmp/odsign <<-'EOF'
+		#!/system/bin/sh
+		setprop odsign.key.done 1
+		setprop odsign.verification.success 0
+		setprop odsign.verification.done 1
+		setprop ctl.stop odsign
+		EOF
+	else
+		cat > /tmp/odsign <<-'EOF'
+		#!/system/bin/sh
+		ok=0
+		if [ -f /data/misc/apexdata/com.android.art/dalvik-cache/cache-info.xml ]; then
+			ok=1
+		elif [ -x /apex/com.android.art/bin/odrefresh ]; then
+			/apex/com.android.art/bin/odrefresh --compile > /dev/kmsg 2>&1
+			rc=$?
+			[ "$rc" = 0 ] || [ "$rc" = 80 ] && ok=1
+		fi
+		setprop odsign.key.done 1
+		setprop odsign.verification.success "$ok"
+		setprop odsign.verification.done 1
+		setprop ctl.stop odsign
+		EOF
+	fi
+	chmod 755 /tmp/odsign
+	mount --bind /tmp/odsign $A/system/bin/odsign
+fi
 # ... and no 32-bit BoringSSL self-tests (their failure reboots the device)
 R=$A/system/etc/init/hw/init.rc
 if grep -q "exec_start boringssl_self_test.*32" $R; then
