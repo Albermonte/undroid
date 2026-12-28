@@ -7,9 +7,12 @@
 //   node scripts/build-site.mjs [OUT, default .build/site] [WEB, default run]
 import { createHash } from "node:crypto";
 import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import { fdroidCatalog } from "./fdroid.mjs";
 import { siteInputs } from "./images.mjs";
 import { tvSystemWithApps } from "./tv-apps.mjs";
@@ -25,6 +28,8 @@ const out = resolve(process.argv[2] || join(root, ".build/site"));
 const web = resolve(process.argv[3] || join(root, "run"));
 const PIECE = 1 << 20;
 const MAX_FILE = 25 * 1024 * 1024;
+const PIECE_CONCURRENCY = Math.max(2, Math.min(availableParallelism(), 8));
+process.env.UV_THREADPOOL_SIZE ??= String(PIECE_CONCURRENCY);
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -140,33 +145,61 @@ const distro = /const DISTRO = "\/distros\/([^"]+)"/.exec(js)[1];
 const scripts = /const SCRIPTS = \[([^\]]+)\]/.exec(js)[1].match(/"([^"]+)"/g).map((s) => s.slice(1, -1));
 for (const f of scripts) copy(join(root, "docker", f), `scripts/${f}`);
 
+const gzipAsync = promisify(gzip);
+
+function isAllZero(buf) {
+	let i = 0;
+	if ((buf.byteOffset & 7) === 0) {
+		const words = new BigUint64Array(buf.buffer, buf.byteOffset, buf.byteLength >>> 3);
+		for (let w = 0; w < words.length; w++) if (words[w] !== 0n) return false;
+		i = words.length << 3;
+	}
+	for (; i < buf.length; i++) if (buf[i] !== 0) return false;
+	return true;
+}
+
 // The disk images as pieces: img/NAME/VERSION/NNNNNN and img/NAME.json
-function pieces(name, src) {
+async function pieces(name, src) {
 	const size = statSync(src).size;
 	const tmp = join(out, "img", `${name}.tmp`);
 	mkdirSync(tmp, { recursive: true });
 	const fd = openSync(src, "r");
-	const buf = Buffer.alloc(PIECE);
 	const hash = createHash("sha256");
 	const zero = [];
 	const plain = [];
 	let stored = 0, storedBytes = 0, rawBytes = 0;
+	const active = new Set();
 	for (let i = 0, off = 0; off < size; i++, off += PIECE) {
-		const n = readSync(fd, buf, 0, Math.min(PIECE, size - off), off);
-		const p = buf.subarray(0, n);
-		hash.update(p);
-		if (!p.some((b) => b !== 0)) { zero.push(i); continue; }
-		rawBytes += p.length;
-		// gzip: Cloudflare will not compress these binary pieces itself, and
-		// ext4 is ~2× smaller this way. Pieces that do not shrink stay raw
-		// (`plain`) so the service worker does not gunzip them.
-		const gz = gzipSync(p, { level: 9 });
-		const body = gz.length < p.length * 0.95 ? gz : (plain.push(i), p);
-		writeFileSync(join(tmp, String(i).padStart(6, "0")), body);
-		stored++;
-		storedBytes += body.length;
+		const len = Math.min(PIECE, size - off);
+		const p = Buffer.allocUnsafe(len);
+		let got = 0;
+		while (got < len) {
+			const n = readSync(fd, p, got, len - got, off + got);
+			if (n === 0) break;
+			got += n;
+		}
+		const slice = got === len ? p : p.subarray(0, got);
+		hash.update(slice);
+		if (isAllZero(slice)) { zero.push(i); continue; }
+		rawBytes += slice.length;
+		const idx = i;
+		const job = (async () => {
+			// gzip: Cloudflare will not compress these binary pieces itself, and
+			// ext4 is ~2× smaller this way. Pieces that do not shrink stay raw
+			// (`plain`) so the service worker does not gunzip them.
+			const gz = await gzipAsync(slice, { level: 9 });
+			const body = gz.length < slice.length * 0.95 ? gz : (plain.push(idx), slice);
+			await writeFile(join(tmp, String(idx).padStart(6, "0")), body);
+			stored++;
+			storedBytes += body.length;
+		})();
+		active.add(job);
+		job.finally(() => active.delete(job));
+		if (active.size >= PIECE_CONCURRENCY) await Promise.race(active);
 	}
+	await Promise.all(active);
 	closeSync(fd);
+	plain.sort((a, b) => a - b);
 	const version = hash.digest("hex").slice(0, 16);
 	mkdirSync(join(out, "img", name), { recursive: true });
 	renameSync(tmp, join(out, "img", name, version));
@@ -175,22 +208,22 @@ function pieces(name, src) {
 	}));
 	console.log(`img/${name}: ${(size / 1048576).toFixed(0)} MiB image, ${stored} pieces, ${zero.length} all-zero, gzip ${(storedBytes / 1048576).toFixed(0)} MiB (${rawBytes ? ((storedBytes / rawBytes) * 100).toFixed(0) : "?"}%) version ${version}`);
 }
-pieces("system", join(web, "system.img"));
-pieces("vendor", join(web, "vendor.img"));
+await pieces("system", join(web, "system.img"));
+await pieces("vendor", join(web, "vendor.img"));
 // Alpine too: every disk goes through the service worker, as static hosts
 // need not answer Range requests
-pieces("alpine", join(root, "distros", distro));
+await pieces("alpine", join(root, "distros", distro));
 if (tvHere.length) {
 	const [tvSystem, tvTemplate] = tv;
 	copy(join(page, "tv-apps.txt"), "tv-apps.txt");
-	pieces("tv-system", await tvSystemWithApps(join(web, tvSystem)));
+	await pieces("tv-system", await tvSystemWithApps(join(web, tvSystem)));
 	templateParts(tvTemplate);
 	mkdirSync(join(out, "tv"), { recursive: true });
 	writeFileSync(join(out, "tv/index.html"), hostedPage(tvPage(readFileSync(join(page, "index.html"), "utf8"))));
 } else console.log(`tv: skipped (no ${tv.join(" or ")} in ${web})`);
 // WebView is optional: a home-screen shortcut downloads it on demand
 const webview = join(web, "webview.apk");
-if (existsSync(webview)) pieces("webview", webview);
+if (existsSync(webview)) await pieces("webview", webview);
 else console.log("img/webview: skipped (run scripts/prepare-webview.sh)");
 
 // Cloudflare Pages headers: cross-origin isolation (shared memory for the
