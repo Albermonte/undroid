@@ -118,9 +118,50 @@ if [ -f $A/vendor/etc/init/redroid.common.rc ]; then
 	if ! grep -q '^ro.hw_timeout_multiplier=' $VP; then
 		{ cat $VP; printf '%s\n' ro.hw_timeout_multiplier=10 ro.zygote.disable_gl_preload=1 \
 			service.sf.prime_shader_cache=0 ro.surface_flinger.supports_background_blur=0 \
-			service.adb.listen_addrs=vsock:5555; } > /tmp/vendor-build.prop
+			service.adb.listen_addrs=vsock:5555 \
+			config.disable_networktime=true config.disable_otadexopt=true config.disable_systemtextclassifier=true; } > /tmp/vendor-build.prop
 		mount --bind /tmp/vendor-build.prop $VP
 	fi
+	# Skip hardware HALs and subsystems absent in the browser (Bluetooth, Wi-Fi, telephony, GPS, sensors).
+	: > /tmp/empty.rc
+	for vrc in \
+		android.hardware.bluetooth@1.1-service.sim.rc \
+		rild.rc \
+		boringssl_self_test.rc; do
+		f=$A/vendor/etc/init/$vrc
+		[ -f "$f" ] && ! grep -q " $f " /proc/mounts && mount --bind /tmp/empty.rc "$f"
+	done
+	printf '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n</permissions>\n' > /tmp/empty-perm.xml
+	for pxml in \
+		android.hardware.bluetooth.xml \
+		android.hardware.bluetooth_le.xml \
+		android.hardware.wifi.xml \
+		android.hardware.telephony.cdma.xml \
+		android.hardware.telephony.gsm.xml \
+		android.hardware.location.gps.xml \
+		android.hardware.sensor.light.xml \
+		android.hardware.sensor.proximity.xml; do
+		f=$A/vendor/etc/permissions/$pxml
+		[ -f "$f" ] && ! grep -q " $f " /proc/mounts && mount --bind /tmp/empty-perm.xml "$f"
+	done
+	HCH=$A/vendor/etc/permissions/handheld_core_hardware.xml
+	if [ -f "$HCH" ] && ! grep -q " $HCH " /proc/mounts; then
+		grep -vE 'name="android\.(hardware\.(bluetooth|location\.gps|sensor\.|telephony)|software\.(telecom|print))' "$HCH" > /tmp/handheld_core_hardware.xml
+		mount --bind /tmp/handheld_core_hardware.xml "$HCH"
+	fi
+	VINTF=$A/vendor/etc/vintf/manifest.xml
+	if [ -f "$VINTF" ] && ! grep -q " $VINTF " /proc/mounts && grep -q 'android\.hardware\.bluetooth' "$VINTF"; then
+		awk '/<hal /{buf=$0 "\n"; in_hal=1; next}
+			in_hal{buf=buf $0 "\n"; if (/<\/hal>/) { if (buf !~ /android\.hardware\.bluetooth/) printf "%s", buf; in_hal=0 } next}
+			{print}' "$VINTF" > /tmp/vendor-manifest.xml
+		mount --bind /tmp/vendor-manifest.xml "$VINTF"
+	fi
+	printf '#!/system/bin/sh\nexit 0\n' > /tmp/noop
+	chmod 755 /tmp/noop
+	for bin in boringssl_self_test64 flags_health_check profcollectctl gsid bootstat; do
+		f=$A/system/bin/$bin
+		[ -x "$f" ] && ! grep -q " $f " /proc/mounts && mount --bind /tmp/noop "$f"
+	done
 	# The screen: with a client on /ipc/hwcomposer.sock, redroid's composer
 	# composes with GLES and hands it each frame; redroid-scanout (vendor.img,
 	# run here in Alpine) shows them with KMS on card0, whose DRM master it
