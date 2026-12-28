@@ -58,8 +58,7 @@ void main() {
 	outColor = vec4(base * min(0.4 + 1.1 * diffuse, 1.0), 1.0);
 }`;
 
-function multiply(a, b) {
-	const out = new Float32Array(16);
+function multiplyInto(a, b, out) {
 	for (let col = 0; col < 4; col++) {
 		for (let row = 0; row < 4; row++) {
 			let sum = 0;
@@ -76,16 +75,30 @@ function perspective(fovY, aspect, near, far) {
 	return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / range, -1, 0, 0, (2 * far * near) / range, 0]);
 }
 
-function rotationX(a) {
+function setRotationX(a, out) {
 	const c = Math.cos(a);
 	const s = Math.sin(a);
-	return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]);
+	out.fill(0);
+	out[0] = 1;
+	out[5] = c;
+	out[6] = s;
+	out[9] = -s;
+	out[10] = c;
+	out[15] = 1;
+	return out;
 }
 
-function rotationY(a) {
+function setRotationY(a, out) {
 	const c = Math.cos(a);
 	const s = Math.sin(a);
-	return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]);
+	out.fill(0);
+	out[0] = c;
+	out[2] = -s;
+	out[5] = 1;
+	out[8] = s;
+	out[10] = c;
+	out[15] = 1;
+	return out;
 }
 
 function translation(x, y, z) {
@@ -219,6 +232,12 @@ function createRenderer(gl) {
 
 export function createSceneSource({ createCanvas, now = () => performance.now() }) {
 	const projection = perspective(FOV_Y, FIELD_ASPECT, 0.1, 20);
+	const eyeTranslation = translation(-EYE[0], -EYE[1], -EYE[2]);
+	const rotX = new Float32Array(16);
+	const rotY = new Float32Array(16);
+	const rotXY = new Float32Array(16);
+	const view = new Float32Array(16);
+	const viewProj = new Float32Array(16);
 	let canvas = null;
 	let posterCanvas = null;
 	let posterStale = true;
@@ -226,6 +245,9 @@ export function createSceneSource({ createCanvas, now = () => performance.now() 
 	let gl = null;
 	let renderer = null;
 	let pixels = null;
+	let cropW = 0;
+	let cropH = 0;
+	let crop = null;
 
 	function paintPoster() {
 		posterCanvas ??= createCanvas(POSTER_W, POSTER_H);
@@ -252,9 +274,16 @@ export function createSceneSource({ createCanvas, now = () => performance.now() 
 			renderer.uploadPoster(posterCanvas);
 			posterStale = false;
 		}
+		if (width !== cropW || height !== cropH) {
+			cropW = width;
+			cropH = height;
+			crop = fieldCrop(width, height);
+		}
 		const drift = DRIFT * Math.sin(now() / DRIFT_PERIOD_MS);
-		const view = multiply(multiply(rotationX(TILT - drift), rotationY(-drift)), translation(-EYE[0], -EYE[1], -EYE[2]));
-		renderer.draw(width, height, multiply(projection, view), fieldCrop(width, height));
+		multiplyInto(setRotationX(TILT - drift, rotX), setRotationY(-drift, rotY), rotXY);
+		multiplyInto(rotXY, eyeTranslation, view);
+		multiplyInto(projection, view, viewProj);
+		renderer.draw(width, height, viewProj, crop);
 		if (pixels?.length !== width * height * 4) pixels = new Uint8Array(width * height * 4);
 		gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
 		return pixels;

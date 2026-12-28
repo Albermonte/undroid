@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createWebcamSource } from "../../web/camera/webcam.js";
+import { createTrackGrabber, createWebcamSource } from "../../web/camera/webcam.js";
 import { createCameraSwitch } from "../../web/camera/switch.js";
 import { createFramePump } from "../../web/camera/pump.js";
 
@@ -235,4 +235,53 @@ test("stop releases the grabber", async () => {
 	await flush();
 	source.stop();
 	assert.deepEqual(released, [track]);
+});
+
+test("track grabber skips redraw and getImageData when video.currentTime has not advanced", () => {
+	const prevStream = globalThis.MediaStream;
+	globalThis.MediaStream = /** @type {any} */ (class {
+		constructor(tracks) {
+			this.tracks = tracks;
+		}
+	});
+	try {
+		let draws = 0;
+		let reads = 0;
+		let contexts = 0;
+		const video = { readyState: 2, videoWidth: 8, videoHeight: 4, currentTime: 0.5, muted: false, playsInline: false, srcObject: null, play: async () => {}, pause() {} };
+		const ctx = {
+			fillStyle: "",
+			setTransform() {},
+			fillRect() {},
+			drawImage() {
+				draws++;
+			},
+			getImageData: (x, y, w, h) => {
+				reads++;
+				return { data: new Uint8ClampedArray(w * h * 4) };
+			},
+		};
+		const canvas = {
+			width: 4,
+			height: 2,
+			getContext() {
+				contexts++;
+				return ctx;
+			},
+		};
+		const grabber = createTrackGrabber({ createVideo: () => video, createCanvas: () => canvas });
+		const track = fakeTrack();
+		assert.ok(grabber.grab(track, 4, 2));
+		assert.equal(grabber.grab(track, 4, 2), null);
+		assert.equal(draws, 1);
+		assert.equal(reads, 1);
+		video.currentTime = 0.6;
+		assert.ok(grabber.grab(track, 4, 2));
+		assert.equal(draws, 2);
+		assert.equal(reads, 2);
+		assert.equal(contexts, 1);
+		grabber.release();
+	} finally {
+		globalThis.MediaStream = prevStream;
+	}
 });

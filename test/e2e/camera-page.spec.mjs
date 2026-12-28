@@ -248,3 +248,44 @@ test("camera row falls back to scene for a stored image or junk", async ({ page 
 		expect(await pressed(page, "scene")).toBe("true");
 	}
 });
+
+test("image source renders once while streaming and updates only when the image changes", async ({ page }) => {
+	await page.goto("/?idle=1");
+	const card = testCardPng(720, 1280).toString("base64");
+	const stats = await page.evaluate(async (b64) => {
+		const dir = "/camera";
+		const { createImageSource } = await import(`${dir}/image.js`);
+		let getImageDataCalls = 0;
+		const source = createImageSource({
+			createCanvas: (width, height) => {
+				const canvas = new OffscreenCanvas(width, height);
+				const origGetContext = canvas.getContext.bind(canvas);
+				canvas.getContext = (...args) => {
+					const ctx = origGetContext(...args);
+					const origGet = ctx.getImageData.bind(ctx);
+					ctx.getImageData = (...g) => {
+						getImageDataCalls++;
+						return origGet(...g);
+					};
+					return ctx;
+				};
+				return canvas;
+			},
+		});
+		const format = { pixelFormat: "NV12", width: 640, height: 480, fps: 30, bytes: (640 * 480 * 3) / 2 };
+		const out = new Uint8Array(format.bytes);
+		source.start(format);
+		await new Promise((r) => setTimeout(r, 250));
+		source.read(out, format);
+		source.read(out, format);
+		const afterIdleReads = getImageDataCalls;
+		const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+		source.setImage(await createImageBitmap(new Blob([bytes], { type: "image/png" })));
+		source.read(out, format);
+		source.read(out, format);
+		const afterImageChange = getImageDataCalls;
+		source.stop();
+		return { afterIdleReads, afterImageChange };
+	}, card);
+	expect(stats).toEqual({ afterIdleReads: 1, afterImageChange: 2 });
+});
