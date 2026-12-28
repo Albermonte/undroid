@@ -20,6 +20,13 @@ CH="nsenter -t $IPID -m -p -u -r -w"
 prop() { $CH /system/bin/getprop "$1" 2>/dev/null; }
 failed=""
 fail() { echo "preboot: $1"; failed="$failed; $1"; }
+# The first-use tutorial takes focus from full-screen apps.
+confirm_immersive_mode() {
+	if ! $CH /system/bin/settings --user 0 put secure immersive_mode_confirmations confirmed ||
+		[ "$($CH /system/bin/settings --user 0 get secure immersive_mode_confirmations)" != confirmed ]; then
+		fail "full-screen confirmation not set for the owner"
+	fi
+}
 # Written after shutdown: a running GmsCore would write its cached prefs back,
 # and with check-in on during the pre-boot every visitor would share its IDs
 MICROG_ON="checkin_enable_service gcm_enable_mcs_service vending_licensing vending_split_install vending_asset_delivery"
@@ -48,6 +55,7 @@ if [ "$(prop sys.boot_completed)" != 1 ]; then
 	echo "preboot: FAILED: no boot_completed after ${MAX}s"
 	exit 1
 fi
+confirm_immersive_mode
 echo "preboot: boot_completed after ~${t}s; settling ${SETTLE}s (BOOT_COMPLETED receivers, the launcher)"
 sleep $SETTLE
 echo "preboot: home activity: $($CH /system/bin/dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|topResumedActivity' | sed 's/^ *//')"

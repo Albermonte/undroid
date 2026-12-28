@@ -78,6 +78,24 @@ test("android-install.sh write_splits abandons the session when a write fails", 
 	assert.deepEqual(lines(readFileSync(join(dir, "log"), "utf8")), ["install-write", "install-abandon"]);
 });
 
+test("android-preboot.sh saves Android's full-screen confirmation for the owner", opts, () => {
+	const confirm = shellFunction("android-preboot.sh", "confirm_immersive_mode");
+	const r = ash(`
+		CH=guest
+		guest() {
+			case "$*" in
+				"/system/bin/settings --user 0 put secure immersive_mode_confirmations confirmed") saved=confirmed ;;
+				"/system/bin/settings --user 0 get secure immersive_mode_confirmations") echo "$saved" ;;
+				*) return 1 ;;
+			esac
+		}
+		fail() { echo "$1" >&2; exit 1; }
+		${confirm}
+		confirm_immersive_mode && [ "$saved" = confirmed ]
+	`);
+	assert.equal(r.status, 0, r.stderr);
+});
+
 const stage = shellFunction("android-chroot.sh", "stage");
 
 test("android-chroot.sh stage reports ok for a successful command with long output", opts, () => {
