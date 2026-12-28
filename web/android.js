@@ -42,7 +42,7 @@ import { convertFrame } from "./camera/convert.js";
 import { createTrackGrabber, createWebcamSource } from "./camera/webcam.js";
 import { createComputerLink } from "./computer/link.js";
 import { localNetworkPermission, mountComputerUi } from "./computer/ui.js";
-import { beforeCutoff, cachedPieces, callOutcome, createPhaseClock, createRelayWatch, createToolTally, createTracker, healthProps, imageCacheProps, probeGpuClass, sendWithin } from "./session-facts.js";
+import { beforeCutoff, cachedPieces, callOutcome, createPhaseClock, createRelayWatch, createToolTally, createTracker, gpuClass, healthProps, imageCacheProps, sendWithin } from "./session-facts.js";
 
 const androidTv = document.documentElement.hasAttribute("data-android-tv");
 const q = new URLSearchParams(location.search);
@@ -673,12 +673,28 @@ async function missingLocalFiles() {
 		[DATA.template, `run${DATA.template}`],
 		[DISTRO, `distros/${DISTRO.slice(DISTRO.lastIndexOf("/") + 1)}`],
 	];
-	const missing = [];
-	for (const [url, where] of files) {
-		const ok = await fetch(url, { method: "HEAD" }).then((r) => r.ok).catch(() => false);
-		if (!ok) missing.push(where);
+	const missing = await Promise.all(files.map(([url, where]) => fetch(url, { method: "HEAD" }).then((r) => (r.ok ? null : where), () => where)));
+	return missing.filter(Boolean);
+}
+
+// unkernel skips compileStreaming when cpus > 1; pre-compiling lets V8 stream-compile and cache kernel.wasm in parallel with boot setup.
+/** @returns {Promise<WebAssembly.Module | string>} */
+async function loadKernelModule(url) {
+	if (typeof WebAssembly.compileStreaming !== "function") return url;
+	try {
+		return await WebAssembly.compileStreaming(fetch(url));
+	} catch {
+		return url;
 	}
-	return missing;
+}
+
+/** @returns {Promise<Uint8Array | string>} */
+async function loadInitrd(url) {
+	try {
+		const r = await fetch(url);
+		if (r.ok) return new Uint8Array(await r.arrayBuffer());
+	} catch {}
+	return url;
 }
 
 async function imageUrls() {
@@ -1188,6 +1204,10 @@ async function main() {
 		const { title, text } = supportFailure(support);
 		return ui.error(title, text);
 	}
+	const kernelPreload = loadKernelModule("/kernel.wasm");
+	const initrdPreload = loadInitrd("/base.cpio");
+	const guestFiles = fetchGuestFiles(SCRIPTS);
+	guestFiles.catch(() => {});
 	const renderer = await findWebgl2();
 	if (!renderer)
 		return ui.error("No WebGL 2", "Android's graphics run on WebGL 2, which this browser has turned off or does not have. Check that hardware acceleration is on.");
@@ -1269,27 +1289,27 @@ async function main() {
 		const el = /** @type {HTMLButtonElement | null} */ (document.getElementById(id));
 		if (el) el.disabled = false;
 	}
+	const httpChunk = img.hosted ? { chunkSize: 1 << 20 } : {};
 	/** @type {import("./sdk/web.mjs").DiskSpec[]} */
 	const disks = [
-		{ kind: "http", url: abs(img.system), readOnly: true },
-		{ kind: "http", url: abs(img.vendor), readOnly: true },
+		{ kind: "http", url: abs(img.system), readOnly: true, ...httpChunk },
+		{ kind: "http", url: abs(img.vendor), readOnly: true, ...httpChunk },
 		await dataDisk(img.hosted, backend),
 	];
 	bootClock.mark("storage");
 	const dataIndex = disks.findIndex((d) => d.kind === "data");
 	piecesAtStart.cutoff();
 	const showRelayNotice = relay && !throughComputer ? watchRelayNotice(document.getElementById("relay-notice")) : null;
-	const guestFiles = fetchGuestFiles(SCRIPTS);
-	guestFiles.catch(() => {});
 	ui.stage("Loading Linux kernel…", 8);
 	const keyboard = createKeyboard();
+	const [kernel, initrd] = await Promise.all([kernelPreload, initrdPreload]);
 	const vm = await createKernel({
-		kernel: "/kernel.wasm",
-		initrd: "/base.cpio",
+		kernel,
+		initrd,
 		cmdline: CMDLINE,
 		// Keep address randomization enabled for installed Android apps.
 		aslr: true,
-		distro: img.distro,
+		distro: img.hosted ? { kind: "http", url: abs(img.distro), readOnly: true, chunkSize: 1 << 20 } : img.distro,
 		disks,
 		cpus,
 		memoryMiB: mem,
@@ -1389,19 +1409,21 @@ async function main() {
 	const PROBE_SECONDS = 15;
 	const PROBE_LIMIT_MS = 60_000;
 	const READY_LINE = "ANDROID_READY";
+	const probeBody =
+		"PATH=/system/bin; P=getprop; C=\"timeout 8 cmd\"; " +
+		`ready() { [ "$($P sys.boot_completed)" = 1 ] && ${userReady("$C")}; }; ` +
+		`end=$(($(cut -d. -f1 /proc/uptime) + ${PROBE_SECONDS})); R=; U=; ` +
+		"while [ \"$(cut -d. -f1 /proc/uptime)\" -lt \"$end\" ]; do if ready; then R=1; break; fi; sleep 1; done; " +
+		"$P | grep -E \"^\\[(sys\\.boot_completed|init\\.svc\\.(zygote|system_server|surfaceflinger|bootanim))\\]:\"; " +
+		`if [ -n "$U" ]; then echo "user0=$U"; fi; if [ -n "$R" ]; then echo ${READY_LINE}; fi`;
 	const probeCmd = "IPID=$(ps -o pid,args | awk '$2 == \"/system/bin/init\" && $3 == \"second_stage\" {print $1; exit}'); " +
 		"if [ -z \"$IPID\" ]; then echo NOINIT; exit 0; fi; " +
-		"T=\"nsenter -t $IPID -m -p -u -r -w /system/bin/timeout 8\"; P=\"$T /system/bin/getprop\"; C=\"$T /system/bin/cmd\"; " +
-		`ready() { [ "$($P sys.boot_completed)" = 1 ] && ${userReady("$C")}; }; ` +
-		`end=$(($(cut -d. -f1 /proc/uptime) + ${PROBE_SECONDS})); R=; ` +
-		`while [ "$(cut -d. -f1 /proc/uptime)" -lt "$end" ]; do if ready; then R=1; break; fi; sleep 1; done; ` +
-		"$P | grep -E '^\\[(sys\\.boot_completed|init\\.svc\\.(zygote|system_server|surfaceflinger|bootanim))\\]:'; " +
-		`U=$($C activity get-started-user-state 0 2> /dev/null); if [ -n "$U" ]; then echo "user0=$U"; fi; if [ -n "$R" ]; then echo ${READY_LINE}; fi`;
+		`nsenter -t "$IPID" -m -p -u -r -w /system/bin/sh -c '${probeBody}'`;
 	const screenProbeCmd = "IPID=$(ps -o pid,args | awk '$2 == \"/system/bin/init\" && $3 == \"second_stage\" {print $1; exit}'); " +
 		"W=\"timeout 8 nsenter -t $IPID -m -p -u -r -w /system/bin/cmd window\"; $W size; $W density";
 	const reportReady = (props) => {
 		const nav = /** @type {Navigator & { deviceMemory?: number }} */ (navigator);
-		const gpu = probeGpuClass(document.createElement("canvas").getContext("webgl2"));
+		const gpu = gpuClass(renderer);
 		return sendWithin({
 			work: img.hosted ? Promise.all([piecesAtStart.result, cachedPieces(() => globalThis.caches)]) : Promise.resolve([null, null]),
 			ms: 1000,
@@ -1487,7 +1509,7 @@ async function main() {
 			if (q.get("timeline")) setTimeout(() => exec("/mnt/host/android-timeline.sh")
 				.then((r) => log(`timeline:\n${r.stdout}${r.stderr}`)), Number(q.get("timeline")) * 1000 || 5_000);
 			ui.stage("Opening Android home screen…", 96);
-			setTimeout(() => ui.ready(), 1500);
+			setTimeout(() => ui.ready(), wl.active ? 200 : 1500);
 			return;
 		}
 		const noinit = text.includes("NOINIT");
