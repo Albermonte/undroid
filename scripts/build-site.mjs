@@ -247,6 +247,9 @@ writeFileSync(join(out, "_headers"), `/*
 
 /img/tv-system/*
   Cache-Control: public, max-age=31536000, immutable
+
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
 `);
 
 // Check the host's limits: Pages files at most 25 MiB, 20,000 files
