@@ -19,12 +19,14 @@ export function keepSettings(params, androidTv) {
  * Add the kept settings to a page address that names none; a link that names some is used as given.
  * @param {URLSearchParams} params
  * @param {boolean} androidTv
+ * @returns {boolean} whether this browser keeps any settings
  */
 export function addKeptSettings(params, androidTv) {
-	if (SETTINGS.some((name) => params.has(name))) return;
-	let kept = null;
+	let kept = "";
 	try {
-		kept = localStorage.getItem(keyOf(androidTv));
+		kept = localStorage.getItem(keyOf(androidTv)) ?? "";
 	} catch {}
-	for (const [name, value] of new URLSearchParams(kept ?? "")) params.set(name, value);
+	if (!SETTINGS.some((name) => params.has(name)))
+		for (const [name, value] of new URLSearchParams(kept)) params.set(name, value);
+	return kept !== "";
 }

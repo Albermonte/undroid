@@ -5,12 +5,13 @@ import { addKeptSettings, keepSettings } from "./settings.js";
 const androidTv = document.documentElement.hasAttribute("data-android-tv");
 const canonical = new URL(location.href);
 const q = canonical.searchParams;
-addKeptSettings(q, androidTv);
+const kept = addKeptSettings(q, androidTv);
 const choice = screenChoice(q, androidTv);
 for (const [param, value] of Object.entries(androidTv ? { screen: null, px: null } : screenQuery(choice))) {
 	if (value === q.get(param)) continue;
-	if (value === null) canonical.searchParams.delete(param);
-	else canonical.searchParams.set(param, value);
+	if (value !== null) canonical.searchParams.set(param, value);
+	// A default in a link stays while settings are kept, or a reload would bring those back.
+	else if (!kept) canonical.searchParams.delete(param);
 }
 if (canonical.href !== location.href) history.replaceState(history.state, "", canonical);
 document.documentElement.style.setProperty("--screen-w", String(choice.width));

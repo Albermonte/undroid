@@ -127,6 +127,27 @@ test("a plain visit keeps the settings picked by hand, and a link with settings 
 	await expect(page.locator('#chip-cpu [data-cpus="4"]')).toHaveAttribute("aria-pressed", "true");
 });
 
+test("a link that names a default keeps it over the kept settings when the page reloads", async ({ page }) => {
+	const screen = page.locator("#screen-pick");
+	const twoCpus = page.locator('#chip-cpu [data-cpus="2"]');
+	await page.goto("/?idle=1&screen=360x640&px=scaled");
+	await expect(page).toHaveURL("/?idle=1");
+	await screen.selectOption("pixel-11");
+	await expect(page).toHaveURL(/screen=pixel-11/);
+	await page.getByRole("link", { name: "More settings" }).click();
+	await twoCpus.click();
+	await expect(page).toHaveURL(/cpus=2/);
+	for (const setting of ["screen=360x640", "screen=540x960@240", "px=scaled", "cpus=4", "mem=2048", "net=1"]) {
+		await page.goto(`/?idle=1&${setting}`);
+		await page.reload();
+		await expect(screen, setting).toHaveValue("360x640");
+		await expect(twoCpus, setting).toHaveAttribute("aria-pressed", "false");
+	}
+	await page.goto("/?idle=1");
+	await expect(screen).toHaveValue("pixel-11");
+	await expect(twoCpus).toHaveAttribute("aria-pressed", "true");
+});
+
 test("a tall screen fits a narrow window", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/?idle=1&screen=411x914");
