@@ -18,6 +18,8 @@
 | `wayland=0` | scan out through KMS instead of Wayland |
 | `idle=1` | draw the page and do not boot |
 
+What a visitor picks on the page for `cpus`, `mem`, `screen`, `px` and `net` is kept in the browser and used on a visit without any of them. An address that has one of them is used as it is.
+
 ## Screens
 
 The presets live in `web/screen.js`. Each phone uses its default resolution and the density Android ships with. "est." marks a density inferred from related phones, not read from the phone's firmware.
