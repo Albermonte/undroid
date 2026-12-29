@@ -148,6 +148,22 @@ test("a link that names a default keeps it over the kept settings when the page 
 	await expect(twoCpus).toHaveAttribute("aria-pressed", "true");
 });
 
+test("the pixels can change on a link that gives the default screen in pixels, with settings kept", async ({ page }) => {
+	await page.goto("/?idle=1");
+	await page.getByRole("link", { name: "More settings" }).click();
+	await page.locator('#chip-cpu [data-cpus="2"]').click();
+	await expect(page).toHaveURL(/cpus=2/);
+	for (const [size, px] of [["540x960@240", "exact"], ["720x1280@320", "scaled"]]) {
+		const chip = page.locator(`#chip-px [data-px="${px}"]`);
+		await page.goto(`/?idle=1&screen=${size}`);
+		await expect(chip, size).toHaveAttribute("aria-pressed", "false");
+		await page.getByRole("link", { name: "More settings" }).click();
+		await chip.click();
+		await expect(chip, size).toHaveAttribute("aria-pressed", "true");
+		await expect(page.locator("#screen-pick")).toHaveValue("360x640");
+	}
+});
+
 test("a tall screen fits a narrow window", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/?idle=1&screen=411x914");
