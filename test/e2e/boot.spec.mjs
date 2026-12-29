@@ -110,6 +110,23 @@ test("a screen picked before the page's script loads keeps the link's pixels", a
 	releaseSdk(undefined);
 });
 
+test("a plain visit keeps the settings picked by hand, and a link with settings wins", async ({ page }) => {
+	await page.goto("/?idle=1");
+	await page.locator("#screen-pick").selectOption("pixel-11");
+	await expect(page).toHaveURL(/screen=pixel-11/);
+	await page.getByRole("link", { name: "More settings" }).click();
+	await page.locator('#chip-cpu [data-cpus="2"]').click();
+	await expect(page).toHaveURL(/cpus=2/);
+	await page.goto("/?idle=1");
+	await expect(page.locator("#screen-pick")).toHaveValue("pixel-11");
+	await expect(page.locator('#chip-cpu [data-cpus="2"]')).toHaveAttribute("aria-pressed", "true");
+	await page.goto("/?idle=1&screen=360x800");
+	await expect(page.locator("#screen-pick")).toHaveValue("360x800");
+	await expect(page.locator('#chip-cpu [data-cpus="4"]')).toHaveAttribute("aria-pressed", "true");
+	await page.goto("/tv/?idle=1");
+	await expect(page.locator('#chip-cpu [data-cpus="4"]')).toHaveAttribute("aria-pressed", "true");
+});
+
 test("a tall screen fits a narrow window", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/?idle=1&screen=411x914");

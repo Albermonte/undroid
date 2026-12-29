@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { screenChoice, screenQuery, screenGroups, presetLabel, SCREEN_DEFAULT } from "./screen.js";
+import { addKeptSettings, keepSettings } from "./settings.js";
 
 const androidTv = document.documentElement.hasAttribute("data-android-tv");
-const q = new URLSearchParams(location.search);
-const choice = screenChoice(q, androidTv);
 const canonical = new URL(location.href);
+const q = canonical.searchParams;
+addKeptSettings(q, androidTv);
+const choice = screenChoice(q, androidTv);
 for (const [param, value] of Object.entries(androidTv ? { screen: null, px: null } : screenQuery(choice))) {
 	if (value === q.get(param)) continue;
 	if (value === null) canonical.searchParams.delete(param);
@@ -50,6 +52,7 @@ if (androidTv) {
 		const u = new URL(location.href);
 		if (pick.value === SCREEN_DEFAULT) u.searchParams.delete("screen");
 		else u.searchParams.set("screen", pick.value);
+		keepSettings(u.searchParams, androidTv);
 		location.assign(u);
 	});
 }

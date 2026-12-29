@@ -18,6 +18,7 @@ import { downloadApk, mountFdroid } from "./fdroid.js";
 import { watchRelayNotice } from "./relay-notice.js";
 import { checkSupport, createAudioOut, createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse, resetDataDisk, gzipBlob, importDataDisk } from "./sdk/web.mjs";
 import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
+import { keepSettings } from "./settings.js";
 import { createTouchScreen } from "./touch.js";
 import { createKeyboard, KEY_CAPSLOCK } from "./keyboard.js";
 import { fetchGuestFiles } from "./guest-files.js";
@@ -754,6 +755,7 @@ function wireChoiceChip(id, param, current, fallback) {
 			const u = new URL(location.href);
 			if (String(v) === String(fallback)) u.searchParams.delete(param);
 			else u.searchParams.set(param, v);
+			keepSettings(u.searchParams, androidTv);
 			location.assign(u);
 		});
 	}
