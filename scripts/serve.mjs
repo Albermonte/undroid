@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { newNonce, pageCsp } from "../cloudflare/csp.js";
 import { isApkPath } from "../cloudflare/apk.js";
 import { serveApps } from "./fdroid.mjs";
+import { reuseGlHandles } from "./gl-handles.mjs";
 import { siteInputs } from "./images.mjs";
 import { tvSystemWithApps } from "./tv-apps.mjs";
 import { TV_PATH, tvPage } from "./tv-page.mjs";
@@ -204,6 +205,11 @@ const server = createServer((req, res) => {
 			res.writeHead(500, isolation);
 			res.end("Could not prepare TV apps");
 		});
+		return;
+	}
+	if (file === join(sdk, "virgl.mjs")) {
+		res.writeHead(200, { ...isolation, "content-type": types[".mjs"], "cache-control": "no-cache" });
+		res.end(reuseGlHandles(readFileSync(file, "utf8")));
 		return;
 	}
 	if (file === join(web, "index.html")) sendPage(req, res, file);
