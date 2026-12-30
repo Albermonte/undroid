@@ -43,5 +43,9 @@ test("a deleted program's number is not used again", () => {
 });
 
 test("a renderer that numbers its objects in another way stops the build", () => {
-	assert.throws(() => reuseGlHandles("getNewId:(table)=>1"), /check scripts\/gl-handles\.mjs/);
+	const changedBody = virgl.replace("var ret=GL.counter++;", "var ret=++GL.counter;");
+	assert.notEqual(changedBody, virgl);
+	for (const code of ["getNewId:(table)=>1", changedBody]) {
+		assert.throws(() => reuseGlHandles(code), /check scripts\/gl-handles\.mjs/);
+	}
 });

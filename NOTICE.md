@@ -29,4 +29,4 @@ The AOSP files under `docker/camera/aosp/`, and the camera feature files and `me
 
 The fonts in `web/fonts/` (Manrope and JetBrains Mono) are under the SIL Open Font License 1.1, and their license files are in the same folder.
 
-The patches under `patches/kernel/` change the Linux kernel, which is GPL-2.0-only. [unkernel](https://github.com/pithings/unkernel) is MIT and GPL-2.0-only. [wland](https://github.com/pithings/wland) is MPL-2.0 AND MIT. redroid, microG and the packages inside the images keep their own licenses.
+The patches under `patches/kernel/` change the Linux kernel, which is GPL-2.0-only. [unkernel](https://github.com/pithings/unkernel)'s SDK is MIT, its other code and its GL renderer (`virgl.mjs` and `virgl.wasm`) are GPL-2.0-or-later, and the Linux kernel in it is GPL-2.0-only. [wland](https://github.com/pithings/wland) is MPL-2.0 AND MIT. redroid, microG and the packages inside the images keep their own licenses.

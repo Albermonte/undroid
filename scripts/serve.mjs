@@ -31,6 +31,8 @@ const distros = join(repo, "distros");
 const sdk = join(repo, "node_modules/unkernel/dist");
 const wland = join(repo, "node_modules/wland/dist");
 const port = Number(process.argv[2] || process.env.UNDROID_PORT || 8788);
+const virgl = join(sdk, "virgl.mjs");
+const virglCode = reuseGlHandles(readFileSync(virgl, "utf8"));
 const testHooks = process.env.UNDROID_TEST_HOOKS === "1";
 
 const types = {
@@ -207,9 +209,9 @@ const server = createServer((req, res) => {
 		});
 		return;
 	}
-	if (file === join(sdk, "virgl.mjs")) {
+	if (file === virgl) {
 		res.writeHead(200, { ...isolation, "content-type": types[".mjs"], "cache-control": "no-cache" });
-		res.end(reuseGlHandles(readFileSync(file, "utf8")));
+		res.end(virglCode);
 		return;
 	}
 	if (file === join(web, "index.html")) sendPage(req, res, file);
