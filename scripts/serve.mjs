@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { newNonce, pageCsp } from "../cloudflare/csp.js";
 import { isApkPath } from "../cloudflare/apk.js";
 import { serveApps } from "./fdroid.mjs";
+import { reuseGlHandles } from "./gl-handles.mjs";
 import { siteInputs } from "./images.mjs";
 import { tvSystemWithApps } from "./tv-apps.mjs";
 import { TV_PATH, tvPage } from "./tv-page.mjs";
@@ -30,6 +31,8 @@ const distros = join(repo, "distros");
 const sdk = join(repo, "node_modules/unkernel/dist");
 const wland = join(repo, "node_modules/wland/dist");
 const port = Number(process.argv[2] || process.env.UNDROID_PORT || 8788);
+const virgl = join(sdk, "virgl.mjs");
+const virglCode = reuseGlHandles(readFileSync(virgl, "utf8"));
 const testHooks = process.env.UNDROID_TEST_HOOKS === "1";
 
 const types = {
@@ -204,6 +207,11 @@ const server = createServer((req, res) => {
 			res.writeHead(500, isolation);
 			res.end("Could not prepare TV apps");
 		});
+		return;
+	}
+	if (file === virgl) {
+		res.writeHead(200, { ...isolation, "content-type": types[".mjs"], "cache-control": "no-cache" });
+		res.end(virglCode);
 		return;
 	}
 	if (file === join(web, "index.html")) sendPage(req, res, file);

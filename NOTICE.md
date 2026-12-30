@@ -3,7 +3,7 @@
 ## Credits
 
 - [Undroid](https://github.com/PycKamil/undroid) by [@KamilPyc](https://x.com/KamilPyc): the page, the guest scripts, the Worker and its network relay, kernel patches 0001 to 0010, the unkernel patches, and the Android 13 setup in [docker/README.md](docker/README.md). This project began as a copy of it at commit `af35b0a`.
-- [unkernel](https://github.com/pithings/unkernel) by [@_pi0_](https://x.com/_pi0_): the Linux kernel compiled to WebAssembly, its AArch64 emulator and the browser SDK, including virglrenderer for the GPU.
+- [unkernel](https://github.com/pithings/unkernel) by [@_pi0_](https://x.com/_pi0_): the Linux kernel compiled to WebAssembly, its AArch64 emulator and the browser SDK, including virglrenderer for the GPU. The build changes how its `virgl.mjs`, which is GPL-2.0-or-later, numbers GL objects ([scripts/gl-handles.mjs](scripts/gl-handles.mjs)).
 - [wland](https://github.com/pithings/wland): Wayland frames in the page.
 - [redroid](https://github.com/remote-android/redroid-doc): the Android 16 system and vendor images, built from [AOSP](https://source.android.com/). `redroid-scanout` speaks the stream protocol of redroid's composer.
 - [microG](https://microg.org/) ([GmsCore](https://github.com/microg/GmsCore)): GmsCore and Companion, in place of Google Play services.
@@ -29,4 +29,4 @@ The AOSP files under `docker/camera/aosp/`, and the camera feature files and `me
 
 The fonts in `web/fonts/` (Manrope and JetBrains Mono) are under the SIL Open Font License 1.1, and their license files are in the same folder.
 
-The patches under `patches/kernel/` change the Linux kernel, which is GPL-2.0-only. [unkernel](https://github.com/pithings/unkernel) is MIT and GPL-2.0-only. [wland](https://github.com/pithings/wland) is MPL-2.0 AND MIT. redroid, microG and the packages inside the images keep their own licenses.
+The patches under `patches/kernel/` change the Linux kernel, which is GPL-2.0-only. [unkernel](https://github.com/pithings/unkernel)'s SDK is MIT, its other code and its GL renderer (`virgl.mjs` and `virgl.wasm`) are GPL-2.0-or-later, and the Linux kernel in it is GPL-2.0-only. [wland](https://github.com/pithings/wland) is MPL-2.0 AND MIT. redroid, microG and the packages inside the images keep their own licenses.
