@@ -314,6 +314,16 @@ test("the page says when Android's init is missing", async ({ page }) => {
 	await expect(page.locator("#boot")).toBeHidden();
 });
 
+test("the page does not start a blank phone when the data disk did not mount", async ({ page }) => {
+	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
+	test.setTimeout(300_000);
+	await afterChroot(page, "umount /android/data && mount -t tmpfs tmpfs /android/data");
+	await page.goto("/");
+	await expect(page.locator("#error-title")).toHaveText("Android could not start", { timeout: 240_000 });
+	await expect(page.locator("#error-text")).toContainText("The phone's data disk did not mount.");
+	await expect(page.locator("#boot")).toBeHidden();
+});
+
 test("the page says when Android's init ends", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
 	test.setTimeout(300_000);

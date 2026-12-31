@@ -283,3 +283,11 @@ test("a refused install says why in plain words and keeps Android's text", async
 	assert.equal(r.output, output);
 	assert.ok(said.includes("app.apk: not installed: a newer version of this app is already installed"), said.join("\n"));
 });
+
+test("an app installed without its game data is not called not installed", async () => {
+	const output = "Failure [the app is installed, but not all of its game data: cp: x]";
+	const { installer, said } = setup({ installExit: 3, installOutput: output });
+	const r = await installer.installQueued(apk("game.xapk"));
+	assert.equal(r.ok, false);
+	assert.ok(said.includes(`game.xapk: ${output}`), said.join("\n"));
+});

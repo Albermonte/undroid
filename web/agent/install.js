@@ -4,6 +4,7 @@ import { inAndroid, LIST_PACKAGES, changedPackage } from "./guest.js";
 
 const EXT = /\.(apk|apkm|xapk|apks)$/i;
 const CHUNK = 8 << 20;
+const NO_GAME_DATA = 3; // android-install.sh: the app is installed, its game data is not
 const TMP = "/android/data/local/tmp";
 const NO_ARM64 =
 	"this download has no 64-bit ARM (arm64-v8a) code, and this Android runs 64-bit apps only. Look for an arm64-v8a variant of the app";
@@ -80,7 +81,7 @@ export function createInstaller({ exec, readiness, gate, say, chunk = CHUNK, rep
 		const out = String(r.stdout || r.stderr || "").trim();
 		if (r.exitCode !== 0) {
 			const why = installFailureText(out) || `exit ${r.exitCode}`;
-			say(`${file.name}: not installed: ${why}`);
+			say(`${file.name}: ${r.exitCode === NO_GAME_DATA ? "" : "not installed: "}${why}`);
 			return { result: result(file, false, out || `exit ${r.exitCode}`), reason: failureReason(out) };
 		}
 		const pkg = changedPackage(before, await listPackages());
