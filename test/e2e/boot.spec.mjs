@@ -227,6 +227,15 @@ test("a browser without JSPI is told what it lacks", async ({ page }) => {
 	await expect(page.locator("#error-text")).toContainText("WebAssembly stack switching (JSPI)");
 });
 
+test("a server error on the image list is not taken for a checkout without images", async ({ page }) => {
+	let requests = 0;
+	await page.route("**/img/system.json", (route) => ++requests % 2 ? route.fulfill({ status: 503 }) : route.abort());
+	await page.goto("/");
+	await expect(page.locator("#error-title")).toHaveText("Android could not start", { timeout: 30_000 });
+	await expect(page.locator("#error-text")).toContainText("Reload this page to try again");
+	expect(requests).toBe(4);
+});
+
 test("boots Android to boot_completed", async ({ page }) => {
 	test.skip(!haveImages, `needs ${images.join(", ")} in run/`);
 	test.setTimeout(600_000);
