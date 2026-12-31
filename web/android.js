@@ -650,6 +650,18 @@ async function dataDisk(hosted, backend) {
 	return /** @type {const} */ ({ kind: "data", template, size: DATA.size, ...where });
 }
 
+/** Only a 404 means the images are whole files here: any other failure is retried. */
+async function hasPieces() {
+	const url = `/img/${SYSTEM}.json`;
+	for (let tries = 0; ; tries++) {
+		const r = await fetch(url, { cache: "no-cache" }).catch(() => null);
+		if (r?.ok) return true;
+		if (r?.status === 404) return false;
+		if (tries === 3) throw new Error(`${url}: ${r ? `HTTP ${r.status}` : "no connection"}. Reload this page to try again.`);
+		await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** tries));
+	}
+}
+
 /**
  * The disk images: on the hosted site they are stored as pieces with a
  * manifest (scripts/build-site.mjs) and read through the service worker
@@ -682,8 +694,7 @@ async function missingLocalFiles() {
 }
 
 async function imageUrls() {
-	const hosted = await fetch(`/img/${SYSTEM}.json`, { cache: "no-cache" }).then((r) => r.ok).catch(() => false);
-	if (!hosted) return { system: `/${SYSTEM}.img`, vendor: "/vendor.img", distro: DISTRO, hosted: false };
+	if (!(await hasPieces())) return { system: `/${SYSTEM}.img`, vendor: "/vendor.img", distro: DISTRO, hosted: false };
 	if (!("serviceWorker" in navigator))
 		throw new Error("This browser does not allow service workers here (a private window?), which the page needs to read Android's disk images.");
 	await navigator.serviceWorker.register("/sw.js", { scope: "/" });
