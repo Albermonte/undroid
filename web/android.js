@@ -1134,7 +1134,8 @@ if (screenSize.custom) {
 const WEBVIEW_LEFT = "the checkpoint's WebView could not be removed";
 const SCRUB_LEFT = "files the page removes from an uploaded checkpoint (its WebView, its class path list) could not be removed";
 const SCRUB_FAILED = 4;
-const DATA_UNMOUNTED = "the checkpoint's data disk did not mount: it holds a broken filesystem. A factory reset creates a new data disk";
+const CHECKPOINT_UNMOUNTED = "the checkpoint's data disk did not mount: it holds a broken filesystem. A factory reset creates a new data disk";
+const DATA_UNMOUNTED = "The phone's data disk did not mount. Reload this page to try again. If it still does not mount, restore a checkpoint, or do a factory reset, which erases the phone.";
 const MOUNT_FAILED = 5;
 
 async function beforeFirstReady(exec, backend) {
@@ -1506,7 +1507,8 @@ async function main() {
 			const why = r.stdout.trim() || `android-init.sh: exit ${r.exitCode}`;
 			log(`android-init.sh ended: exit ${r.exitCode}: ${why}`);
 			if (r.exitCode === SCRUB_FAILED) ui.error("Checkpoint restore failed", SCRUB_LEFT);
-			else if (r.exitCode === MOUNT_FAILED) ui.error("Checkpoint restore failed", DATA_UNMOUNTED);
+			else if (r.exitCode === MOUNT_FAILED && untrustedEnv) ui.error("Checkpoint restore failed", CHECKPOINT_UNMOUNTED);
+			else if (r.exitCode === MOUNT_FAILED) ui.error("Android could not start", DATA_UNMOUNTED);
 			else ui.error(readiness.phase === "ready" ? "Android stopped" : "Android could not start", why);
 		}).catch((e) => log(`init: ${e}`));
 	vm.gl?.ready?.then((r) => log(`GL renderer: ${r}`)).catch((e) => log(`GL: ${e}`));

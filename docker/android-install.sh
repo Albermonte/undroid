@@ -10,6 +10,7 @@
 # device can use install together (one install session); an .xapk's game data
 # (Android/obb/PACKAGE/) goes to shared storage.
 # Prints the package manager's answer: "Success" or "Failure [REASON]".
+# Exits 3 when the app is installed but its game data is not.
 # com.android.webview is the WebView provider's name, so Android would load an
 # app that takes it into every app that shows web content. Only the page's own
 # WebView download ("webview") may install it, and android-webview.sh trusts
@@ -68,7 +69,10 @@ case "$f" in
 *)
 	d=${f%.*}.d
 	mkdir -p "$d"
-	unzip -q -o "$f" -d "$d" >/dev/null 2>&1 || fail "not a readable app bundle (an encrypted .apkm from an old APKMirror?)"
+	why=$(unzip -q -o "$f" -d "$d" 2>&1) || case "$why" in
+	*"No space left"*) fail "INSTALL_FAILED_INSUFFICIENT_STORAGE: the bundle does not fit" ;;
+	*) fail "not a readable app bundle (an encrypted .apkm from an old APKMirror?)" ;;
+	esac
 	rm -f "$f"
 	all=$(find "$d" -name '*.apk' | sort)
 	[ -n "$all" ] || fail "no APK in the bundle"
@@ -83,9 +87,15 @@ case "$f" in
 	out=$($PM install-commit "$sid" 2>&1)
 	# Game data (.xapk): Android/obb/PACKAGE/ to the shared storage
 	if [ -d "$d/Android/obb" ] && echo "$out" | grep -q Success; then
-		mkdir -p $A/data/media/0/Android/obb
-		cp -r "$d/Android/obb/." $A/data/media/0/Android/obb/
-		chown -R 1023:1023 $A/data/media/0/Android/obb # media_rw
+		obb=$A/data/media/0/Android/obb
+		# Linked, not copied: the bundle was unpacked on the same disk
+		no_data=$({ mkdir -p $obb && cp -rlf "$d/Android/obb/." $obb/; } 2>&1) && no_data= || no_data="${no_data:-unknown reason}"
+		chown 1023:1023 $obb # media_rw
+		# Android closes a game's folder to everyone but its owner
+		for g in "$d"/Android/obb/*; do
+			g=${g##*/}
+			chown -hR "$(stat -c %u "$A/data/data/$g" 2>/dev/null || echo 1023):1023" "$obb/$g"
+		done
 	fi
 	rm -rf "$d"
 	;;
@@ -119,6 +129,10 @@ case "$out" in *Success*)
 	fi
 	;;
 esac
+if [ -n "${no_data:-}" ]; then
+	echo "Failure [the app is installed, but not all of its game data: $(echo "$no_data" | head -1)]"
+	exit 3
+fi
 echo "$out" | tail -1
 case "$out" in *Success*) exit 0 ;; esac
 exit 1

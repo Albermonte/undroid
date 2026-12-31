@@ -5,6 +5,7 @@
 # then run Android binaries in it, from the dynamic linker up to binder and
 # ART. Each stage prints "STAGE name: ok|FAIL (rc)".
 #   android-chroot.sh [stage...]   (default: all)
+# Exits 5 when the data disk does not mount.
 
 A=/android
 CHROOT=$(command -v chroot)
@@ -63,7 +64,7 @@ if ! mountpoint -q $A; then
 	for d in /dev/wdc /dev/wdd /dev/wde; do
 		blkid $d 2>/dev/null | grep -q 'LABEL="data"' && data=$d
 	done
-	if [ -n "$data" ]; then mount -o noatime $data $A/data; else mount -t tmpfs -o mode=771 tmpfs $A/data; fi
+	if [ -n "$data" ]; then mount -o noatime $data $A/data || exit 5; else mount -t tmpfs -o mode=771 tmpfs $A/data; fi
 	mkdir -p $A/data/local/tmp $A/data/dalvik-cache/arm64 $A/data/misc
 	set +e
 fi
@@ -98,5 +99,7 @@ want servicemanager && {
 # namespaces: point it at the APEX libraries.
 ALD=/apex/com.android.art/lib64:/apex/com.android.i18n/lib64:/apex/com.android.runtime/lib64:/apex/com.android.os.statsd/lib64:/system/lib64
 want dalvikvm && stage dalvikvm ach env LD_LIBRARY_PATH=$ALD /apex/com.android.art/bin/dalvikvm64 -showversion
-want art      && cp /mnt/host/hello.dex $A/data/local/tmp/ && LINES_MAX=40 stage art ach env LD_LIBRARY_PATH=$ALD /apex/com.android.art/bin/dalvikvm64 \
-	-Xusejit:false -cp /data/local/tmp/hello.dex Hello
+if want art; then
+	cp /mnt/host/hello.dex $A/data/local/tmp/ && LINES_MAX=40 stage art ach env LD_LIBRARY_PATH=$ALD /apex/com.android.art/bin/dalvikvm64 \
+		-Xusejit:false -cp /data/local/tmp/hello.dex Hello
+fi

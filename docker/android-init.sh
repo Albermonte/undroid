@@ -4,11 +4,20 @@
 # root android-chroot.sh assembles, with a minimal /vendor, then report how
 # far the boot got: init's log, the running processes, properties, services.
 #   android-init.sh [seconds]   (how long to let it boot, default 60)
-#   REPORT=0 android-init.sh    (no report: run until init ends, then say why)
+#   REPORT=0 android-init.sh    (the page: no report, run until init ends, then
+#                                say why; exits 5 if /data is not on its disk)
 WAIT=${1:-60}
 A=/android
-/mnt/host/android-chroot.sh none
+assembled=0
+/mnt/host/android-chroot.sh none || assembled=$?
 [ -x $A/system/bin/init ] || { echo "android-init.sh: no Android init at $A/system/bin/init (is system.img attached?)"; exit 1; }
+case $assembled in 0 | 5) ;; *) echo "android-init.sh: android-chroot.sh failed (exit $assembled)"; exit 1 ;; esac
+# The page always attaches a data disk: on the tmpfs that stands in for one,
+# Android would start as a blank phone and forget everything.
+if [ $assembled = 5 ] || { [ "${REPORT:-1}" = 0 ] && ! grep -q "^/dev/[^ ]* $A/data ext4 " /proc/mounts; }; then
+	echo "android-init.sh: the data disk did not mount"
+	exit 5
+fi
 if [ "${UNDROID_UNTRUSTED_DATA:-0}" = 1 ]; then
 	grep -q "^/dev/[^ ]* $A/data ext4 " /proc/mounts || { echo "untrusted data disk did not mount"; exit 5; }
 	rm -rf $A/data/misc/undroid-webview.path $A/data/system/environ/classpath
