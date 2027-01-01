@@ -90,3 +90,15 @@ test("android-chroot.sh stage reports ok for a successful command with long outp
 	assert.match(report[2], /^STAGE bad: FAIL \(rc 3,/);
 	assert.equal(lines(r.stdout).filter((l) => /^\d+$/.test(l)).length, 25 + 5 + 25);
 });
+
+test("android-init.sh turns off the network watchlist report at every start", opts, (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "undroid-init-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const rc = join(dir, "vendor.rc");
+	writeFileSync(rc, "on init\n    rm -rf /dev/input\n    mkdir /ipc 0777\n");
+	const block = /^\t\t\{\n[\s\S]*?^\t\t\} > \/tmp\/redroid\.common\.rc$/m.exec(readFileSync(docker("android-init.sh"), "utf8"))?.[0];
+	assert.ok(block);
+	const r = ash(`RC=${rc}\n${block.replace("> /tmp/redroid.common.rc", "")}`);
+	assert.equal(r.status, 0, r.stderr);
+	assert.match(r.stdout, /^on property:init\.svc\.zygote=running\n {4}exec_background .* settings put global dropbox:network_watchlist_report disabled$/m);
+});
