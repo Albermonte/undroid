@@ -74,6 +74,13 @@ if [ -f $A/vendor/etc/init/redroid.common.rc ]; then
 			# mask bits: ION 16, BUFFERQUEUE 18, BLOB 19
 			printf '%s\n' '' 'on init' '    setprop debug.stagefright.ccodec 4' \
 				"    setprop debug.stagefright.c2-poolmask $((1 << 16 | 1 << 18 | 1 << 19))"
+			# When system_server starts its network watchlist it scans the
+			# installed apps, at most once a day, for a report. The phone has no
+			# watchlist file, so no report is ever written, but a first visit
+			# downloads about 150 MB for the scan. Android skips it when the
+			# report's DropBox tag is disabled
+			printf '%s\n' '' 'on property:init.svc.zygote=running' \
+				'    exec_background u:r:shell:s0 root -- /system/bin/cmd -w settings put global dropbox:network_watchlist_report disabled'
 		} > /tmp/redroid.common.rc
 		mount --bind /tmp/redroid.common.rc $RC
 	fi
