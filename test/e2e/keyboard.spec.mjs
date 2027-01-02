@@ -1,0 +1,86 @@
+import { test, expect } from "@playwright/test";
+
+// Keep the real page listeners, recording the events at the virtual keyboard.
+test.beforeEach(async ({ page }) => {
+	await page.route("**/android.js", async (route) => {
+		const response = await route.fetch();
+		const body = await response.text() + `
+			const box = document.getElementById("screen-box");
+			const evdev = { key(code, down) {
+				box.dataset.events += (down ? "+" : "-") + code;
+				return true;
+			} };
+			box.dataset.events = "";
+			wireInput({ evdev }, box, createKeyboard());
+		`;
+		await route.fulfill({ response, body });
+	});
+});
+
+for (const path of ["/?idle=1", "/?idle=1&phone", "/tv/?idle=1"]) {
+	test(`typing and navigation work without clicking the screen at ${path}`, async ({ page }) => {
+		await page.goto(path);
+		await page.keyboard.press("a");
+		await page.keyboard.press("ArrowRight");
+		await page.keyboard.press("Tab");
+		const tab = path.endsWith("&phone") ? "+15-15" : "";
+		expect(await page.locator("#screen-box").getAttribute("data-events")).toBe("+30-30+106-106" + tab);
+	});
+}
+
+test("moving to page controls releases the phone's keys", async ({ page }) => {
+	await page.goto("/?idle=1");
+	await page.keyboard.down("Control");
+	await page.locator("#screen-pick").focus();
+	const screen = page.locator("#screen-box");
+	expect(await screen.getAttribute("data-events")).toBe("+29-29");
+	await page.keyboard.up("Control");
+	await page.keyboard.press("a");
+	expect(await screen.getAttribute("data-events")).toBe("+29-29");
+});
+
+test("terminal shortcuts still reach Android", async ({ page }) => {
+	await page.goto("/?idle=1");
+	await page.keyboard.press("Control+l");
+	await page.keyboard.press("F5");
+	expect(await page.locator("#screen-box").getAttribute("data-events")).toBe("+29+38-38-29+63-63");
+});
+
+test("Spanish punctuation uses the typed character and preserves held Shift", async ({ page }) => {
+	await page.goto("/?idle=1");
+	const screen = page.locator("#screen-box");
+	await screen.evaluate((box) => {
+		const send = (type, code, key, shiftKey = false) =>
+			box.dispatchEvent(new KeyboardEvent(type, { code, key, shiftKey, bubbles: true }));
+		for (const [code, key] of [["Slash", "-"], ["IntlBackslash", "<"], ["Quote", "Dead"], ["KeyA", "Process"]]) {
+			send("keydown", code, key);
+			send("keyup", code, key);
+		}
+		send("keydown", "ShiftLeft", "Shift", true);
+		send("keydown", "Digit2", '"', true);
+		send("keyup", "Digit2", '"', true);
+		send("keyup", "ShiftLeft", "Shift");
+	});
+	expect(await screen.getAttribute("data-events")).toBe("+12-12+42+51-51-42+42+40-40-42");
+});
+
+for (const [name, platform, modifierAltGraph, expected] of /** @type {const} */ ([
+	["AltGr", "Win32", true, "+42+3-3-42"],
+	["Chrome Option", "MacIntel", false, "+56-56+42+3-3-42+56-56"],
+	["Firefox Option", "MacIntel", true, "+56-56+42+3-3-42+56-56"],
+	["Linux Alt", "Linux x86_64", false, "+56+3-3-56"],
+])) {
+	test(`${name} with Digit2`, async ({ page }) => {
+		await page.addInitScript((value) => Object.defineProperty(navigator, "platform", { value }), platform);
+		await page.goto("/?idle=1");
+		const screen = page.locator("#screen-box");
+		await screen.evaluate((box, { ctrlKey, modifierAltGraph }) => {
+			const alt = ctrlKey ? { code: "AltRight", key: "AltGraph" } : { code: "AltLeft", key: "Alt" };
+			const at = { code: "Digit2", key: "@" };
+			for (const [type, event] of /** @type {const} */ ([["keydown", alt], ["keydown", at], ["keyup", at], ["keyup", alt]])) {
+				box.dispatchEvent(new KeyboardEvent(type, { ...event, bubbles: true, ctrlKey, altKey: true, modifierAltGraph }));
+			}
+		}, { ctrlKey: name === "AltGr", modifierAltGraph });
+		expect(await screen.getAttribute("data-events")).toBe(expected);
+	});
+}

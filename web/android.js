@@ -19,6 +19,7 @@ import { watchRelayNotice } from "./relay-notice.js";
 import { checkSupport, createAudioOut, createKernel, domCodeToLinux, BTN_LEFT, opfsAvailable, dataDiskInfo, encodeKwsparse, resetDataDisk, gzipBlob, importDataDisk } from "./sdk/web.mjs";
 import { screenChoice, describeScreenProbe, PX_DEFAULT } from "./screen.js";
 import { createTouchScreen } from "./touch.js";
+import { asciiKey, pressKey } from "./agent/input.js";
 import { createKeyboard, KEY_CAPSLOCK } from "./keyboard.js";
 import { fetchGuestFiles } from "./guest-files.js";
 import { syncWhenHidden } from "./disk-sync.js";
@@ -216,7 +217,10 @@ function wireInput(vm, canvas, keyboard) {
 		e.preventDefault();
 	}, { passive: false });
 	document.addEventListener("visibilitychange", () => {
-		if (document.hidden) touch.lift();
+		if (document.hidden) {
+			touch.lift();
+			releaseKeys();
+		}
 	});
 	const keys = androidTv ? { Escape: KEY_BACK, Home: 172 } : { Escape: KEY_BACK };
 	const keyCode = (code) => keys[code] ?? domCodeToLinux(code);
@@ -239,25 +243,52 @@ function wireInput(vm, canvas, keyboard) {
 	const typesInPage = (e) =>
 		document.querySelector("dialog[open]") !== null ||
 		(e.target instanceof Element && e.target.closest("input, select, textarea, button, a[href], summary, [contenteditable]:not([contenteditable=false])") !== null);
+	const shifts = ["ShiftLeft", "ShiftRight"].map(keyCode);
+	const modifiers = ["ControlLeft", "ControlRight", "AltLeft", "AltRight"].map(keyCode);
+	// Android uses a US keyboard. For symbols on other layouts, send the
+	// matching US chord without the host's Shift or AltGr changing it again.
+	const typeSymbol = (input, e, code) => {
+		if (e.key.length !== 1 || /[a-zA-Z ]/.test(e.key) || e.code.startsWith("Numpad")) return false;
+		const altGr = e.getModifierState("AltGraph") || (e.altKey && (e.ctrlKey || navigator.platform.startsWith("Mac")));
+		if (!altGr && (e.ctrlKey || e.altKey)) return false;
+		const key = asciiKey(e.key);
+		if (!key || (key.code === code && key.shift === e.shiftKey)) return false;
+		const active = (key.shift ? modifiers : modifiers.concat(shifts)).filter((mod) => held.has(mod));
+		for (const mod of active) input.key(mod, false);
+		pressKey(input, key.code, key.shift && !shifts.some((mod) => held.has(mod)));
+		for (const mod of active) input.key(mod, true);
+		return true;
+	};
 	for (const [type, isDown] of /** @type {const} */ ([["keydown", true], ["keyup", false]])) {
 		addEventListener(type, (e) => {
-			if (isDown && (typesInPage(e) || (!phoneMode && e.code === "Tab"))) return;
+			if (isDown && (typesInPage(e) || (!phoneMode && e.code === "Tab") || browserShortcut(e))) return;
+			if (isDown && (e.isComposing || e.key === "Process" || e.key === "Dead" || e.key === "AltGraph")) return;
+			const input = ev();
+			if (!input) return;
 			const code = keyCode(e.code);
+			if (isDown && typeSymbol(input, e, code)) {
+				e.preventDefault();
+				return;
+			}
 			if (code === undefined) return;
 			if (code !== KEY_CAPSLOCK) {
-				if (isDown ? browserShortcut(e) : !held.has(code)) return;
 				if (isDown) held.add(code);
-				else held.delete(code);
+				else if (!held.delete(code)) return;
 			}
-			const input = ev();
-			if (input) keyboard.send(input, code, isDown, e.getModifierState("CapsLock"));
+			keyboard.send(input, code, isDown, e.getModifierState("CapsLock"));
 			e.preventDefault();
 		});
 	}
-	addEventListener("blur", () => {
-		touch.lift();
+	function releaseKeys() {
 		for (const code of held) ev()?.key(code, false);
 		held.clear();
+	}
+	document.addEventListener("focusin", (e) => {
+		if (typesInPage(e)) releaseKeys();
+	});
+	addEventListener("blur", () => {
+		touch.lift();
+		releaseKeys();
 	});
 }
 
