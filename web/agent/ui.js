@@ -93,6 +93,7 @@ export function mountAgentUi({ registry, jobs, readiness, store, stage, say }) {
 			button.type = "button";
 			button.className = "ghost small";
 			button.textContent = label;
+			button.setAttribute("aria-label", `${label} ${cp.name}`);
 			button.dataset.cpAction = action;
 			button.dataset.cpName = cp.name;
 			actions.append(button);

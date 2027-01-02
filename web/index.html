@@ -244,7 +244,8 @@
       calc((100vw - 2 * var(--gutter) - var(--rail) - var(--gap) - var(--panel) - 2 * var(--pad-x) - 2 * var(--bezel)) * var(--screen-h) / var(--screen-w))
     );
   }
-  #screen-box:focus-visible { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55); }
+  #screen-box:focus-visible { outline: 2px solid white; outline-offset: 0; }
+  html.phone #screen-box:focus-visible, #phone:fullscreen #screen-box:focus-visible { outline-offset: -2px; }
   #screen { width: 100%; height: 100%; display: block; }
   #wl-stage { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   #wl-stage .wland-window { position: absolute !important; left: 0 !important; top: 0 !important; transform-origin: 0 0; pointer-events: none !important; }
@@ -373,7 +374,6 @@
     letter-spacing: -0.01em; color: var(--solid-ink); background: var(--solid);
     border: 0; border-radius: 999px; cursor: pointer;
   }
-  html.ui-live button.primary { transition: background-color 0.2s var(--ease); }
   button.primary:hover { background: var(--solid-hover); }
   button.primary:active { transform: translateY(1px); }
   button.primary:disabled { opacity: 0.4; cursor: default; transform: none; background: var(--solid); }
@@ -395,7 +395,6 @@
     font: 600 13px/1 var(--sans); color: var(--ink-2); background: transparent; border: 0; border-radius: 999px;
     padding: 8px 14px; cursor: pointer;
   }
-  html.ui-live .seg button { transition: background-color 0.2s var(--ease), color 0.2s var(--ease); }
   .seg button:hover { background: var(--surface); color: var(--ink); }
   .seg button[aria-pressed="true"] { background: var(--solid); color: var(--solid-ink); cursor: default; }
   .seg button:disabled { opacity: 0.55; cursor: default; }
@@ -444,6 +443,9 @@
     to { opacity: 1; transform: translateY(0); }
   }
   @media (prefers-reduced-motion: no-preference) {
+    html.ui-live button.primary { transition: background-color 0.2s var(--ease); }
+    html.ui-live .seg button { transition: background-color 0.2s var(--ease), color 0.2s var(--ease); }
+    html.ui-live button.ghost, html.ui-live button.solid { transition: background-color 0.2s var(--ease); }
     .controls { animation: reveal-panel 260ms var(--ease); }
     html.ui-live:has(#app:target, .secondary :target) { scroll-behavior: smooth; }
     #panel { overflow-anchor: none; }
@@ -516,7 +518,6 @@
     height: 30px; padding: 0 12px; font: 500 13px var(--sans); color: var(--ink); background: transparent;
     border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
   }
-  html.ui-live button.ghost, html.ui-live button.solid { transition: background-color 0.2s var(--ease); }
   button.ghost:hover { background: var(--hover); }
   button.solid { color: var(--solid-ink); background: var(--solid); border-color: var(--solid); }
   button.solid:hover { background: var(--solid-hover); border-color: var(--solid-hover); }
@@ -827,7 +828,7 @@
         <div class="turn" style="--n:0"><svg viewBox="-760 -760 1520 1520"><use href="#hex" width="670" height="597" transform="matrix(-0.0195,-0.9998,0.9998,-0.0195,-577.5,66.4)" fill-opacity="0.125" stroke-opacity="0.2"/></svg></div>
       </div>
       <div id="phone">
-        <div id="screen-box" tabindex="0" aria-label="Android screen">
+        <div id="screen-box" role="group" tabindex="0" aria-label="Android screen">
           <canvas id="screen" width="540" height="960"></canvas>
           <div id="wl-stage"></div>
           <div id="boot" class="cover">
@@ -922,7 +923,7 @@
           <button class="ghost" type="button" data-open-fdroid><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>F-Droid apps</button>
           <button id="install-stremio" class="ghost tv-only" type="button" title="Install Stremio for Android TV (95.7 MB)">Install Stremio</button>
           <input id="apk-file" type="file" accept=".apk,.apkm,.xapk,.apks,application/vnd.android.package-archive" multiple hidden>
-          <input id="agent-upload" type="file" multiple class="agent-upload" aria-label="Files for agent tools">
+          <input id="agent-upload" type="file" tabindex="-1" multiple class="agent-upload" aria-label="Files for agent tools">
         </div>
       </div>
       <div class="controls">
@@ -1064,7 +1065,7 @@
       </section>
     </div>
 
-    <dialog id="confirm-dialog" class="confirm">
+    <dialog id="confirm-dialog" class="confirm" aria-labelledby="confirm-text">
       <form method="dialog">
         <p id="confirm-text"></p>
         <div class="acts">
