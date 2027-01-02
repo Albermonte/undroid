@@ -260,6 +260,20 @@ export function wireInput(vm, canvas, keyboard) {
 		for (const mod of active) input.key(mod, true);
 		return true;
 	};
+	// Page controls take the keys away from Android. A modifier still held when the
+	// person comes back sends no keydown of its own, and may be the one on either side.
+	const syncModifiers = (input, e, isDown) => {
+		if (e.getModifierState("AltGraph")) return;
+		for (const [name, active] of [["Shift", e.shiftKey], ["Control", e.ctrlKey], ["Alt", e.altKey]]) {
+			const sides = [`${name}Left`, `${name}Right`].filter((side) => side !== e.code).map(keyCode);
+			if (!active) {
+				for (const code of sides) if (held.delete(code)) input.key(code, false);
+			} else if (isDown && e.key !== name && !sides.some((code) => held.has(code))) {
+				held.add(sides[0]);
+				input.key(sides[0], true);
+			}
+		}
+	};
 	for (const [type, isDown] of /** @type {const} */ ([["keydown", true], ["keyup", false]])) {
 		addEventListener(type, (e) => {
 			if (isDown && (typesInPage(e) || (!phoneMode && e.code === "Tab") || browserShortcut(e))) return;
@@ -272,6 +286,7 @@ export function wireInput(vm, canvas, keyboard) {
 				if (navigator.platform.startsWith("Win") && held.delete(ctrl)) input.key(ctrl, false);
 				return;
 			}
+			syncModifiers(input, e, isDown);
 			const code = keyCode(e.code);
 			if (isDown && typeSymbol(input, e, code)) {
 				e.preventDefault();

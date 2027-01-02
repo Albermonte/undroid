@@ -38,6 +38,24 @@ test("moving to page controls releases the phone's keys", async ({ page }) => {
 	expect(await screen.getAttribute("data-events")).toBe("+29-29");
 });
 
+for (const [name, key, expected] of /** @type {const} */ ([
+	["ShiftLeft", "Digit2", "+42-42+42+3-3-42+30-30"],
+	["ShiftRight", "Digit2", "+54-54+42+3-3-42+30-30"],
+	["ControlLeft", "a", "+29-29+29+30-30-29+30-30"],
+])) {
+	test(`${name} held through a page control still counts back on the screen`, async ({ page }) => {
+		await open(page);
+		const control = page.locator("#screen-pick");
+		await page.keyboard.down(name);
+		await control.focus();
+		await control.blur();
+		await page.keyboard.press(key);
+		await page.keyboard.up(name);
+		await page.keyboard.press("a");
+		expect(await page.locator("#screen-box").getAttribute("data-events")).toBe(expected);
+	});
+}
+
 test("terminal shortcuts still reach Android", async ({ page }) => {
 	await open(page);
 	await page.keyboard.press("Control+l");
