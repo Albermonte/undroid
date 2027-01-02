@@ -131,3 +131,57 @@ test("full screen letterboxes the TV and returns to the dashboard", async ({ pag
 	await expect(page.locator(":fullscreen")).toHaveCount(0);
 	await expect(page.locator("#remote")).toBeVisible();
 });
+
+test("the keyboard can find the screen and skips the upload reserved for agents", async ({ page }) => {
+	await page.goto("/?idle=1");
+	const screen = page.getByRole("group", { name: "Android screen", exact: true });
+	await expect(screen).toHaveCount(1);
+	await screen.focus();
+	await expect(screen).toBeFocused();
+	await page.getByRole("button", { name: "F-Droid apps" }).focus();
+	await page.keyboard.press("Tab");
+	await expect(page.locator("#screen-pick")).toBeFocused();
+	await page.setInputFiles("#agent-upload", { name: "sample.txt", mimeType: "text/plain", buffer: Buffer.from("sample") });
+	await expect(page.locator("#log")).toContainText("sample.txt");
+});
+
+test("checkpoint actions and the confirmation name the checkpoint", async ({ page }) => {
+	await page.route("**/agent/checkpoint-store.js", (route) => route.fulfill({
+		contentType: "text/javascript",
+		body: `export function openStore() {
+			return { list: async () => ["First", "Second"].map(name => ({ name, bytes: 42, created: 0 })) };
+		}`,
+	}));
+	await page.goto("/?idle=1#checkpoints");
+	const list = page.locator("#cp-list");
+	await expect(list.locator("li")).toHaveCount(2);
+	for (const action of ["Restore", "Download", "Delete"]) {
+		await expect(list.getByRole("button", { name: action + " Second" })).toHaveCount(1);
+	}
+	const remove = list.getByRole("button", { name: "Delete Second" });
+	// Idle mode leaves device actions disabled because there is no data disk.
+	await remove.evaluate((button) => button.removeAttribute("disabled"));
+	await remove.press("Enter");
+	await expect(page.getByRole("dialog", { name: 'Delete the checkpoint "Second"?' })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(remove).toBeFocused();
+});
+
+test("the keyboard focus ring stays inside the standalone screen in forced colors", async ({ page }) => {
+	await page.emulateMedia({ forcedColors: "active" });
+	await page.goto("/?idle=1&phone");
+	const screen = page.locator("#screen-box");
+	await screen.focus();
+	await expect(screen).toHaveCSS("outline-style", "solid");
+	expect(await screen.evaluate((box) => {
+		const style = getComputedStyle(box);
+		return parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+	})).toBeLessThanOrEqual(0);
+});
+
+test("reduced motion skips the settings color transition", async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.goto("/?idle=1#settings");
+	await expect(page.locator("html")).toHaveClass(/ui-live/);
+	await expect(page.locator('[data-mem="2048"]')).toHaveCSS("transition-duration", "0s");
+});
