@@ -263,9 +263,15 @@ function wireInput(vm, canvas, keyboard) {
 	for (const [type, isDown] of /** @type {const} */ ([["keydown", true], ["keyup", false]])) {
 		addEventListener(type, (e) => {
 			if (isDown && (typesInPage(e) || (!phoneMode && e.code === "Tab") || browserShortcut(e))) return;
-			if (isDown && (e.isComposing || e.key === "Process" || e.key === "Dead" || e.key === "AltGraph")) return;
+			if (isDown && (e.isComposing || e.key === "Process" || e.key === "Dead")) return;
 			const input = ev();
 			if (!input) return;
+			if (isDown && e.key === "AltGraph") {
+				// Windows adds a Left Ctrl to AltGr, which would turn AltGr+A into Android's Ctrl+A
+				const ctrl = keyCode("ControlLeft");
+				if (navigator.platform.startsWith("Win") && held.delete(ctrl)) input.key(ctrl, false);
+				return;
+			}
 			const code = keyCode(e.code);
 			if (isDown && typeSymbol(input, e, code)) {
 				e.preventDefault();

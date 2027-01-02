@@ -43,7 +43,9 @@ test("terminal shortcuts still reach Android", async ({ page }) => {
 	await page.goto("/?idle=1");
 	await page.keyboard.press("Control+l");
 	await page.keyboard.press("F5");
-	expect(await page.locator("#screen-box").getAttribute("data-events")).toBe("+29+38-38-29+63-63");
+	await page.keyboard.press("Control+a");
+	await page.keyboard.press("Control+Alt+t");
+	expect(await page.locator("#screen-box").getAttribute("data-events")).toBe("+29+38-38-29+63-63+29+30-30-29+29+56+20-20-56-29");
 });
 
 test("Spanish punctuation uses the typed character and preserves held Shift", async ({ page }) => {
@@ -104,5 +106,31 @@ for (const [held, code, key, target] of /** @type {const} */ ([
 		await page.keyboard.up(held);
 		await page.keyboard.up("a");
 		expect(await screen.getAttribute("data-events")).toBe(`${events}-${target}-30`);
+	});
+}
+
+// Windows sends a Left Ctrl of its own before AltGr.
+for (const [name, platform, code, key, expected] of /** @type {const} */ ([
+	["Windows AltGr typing ą does not become Ctrl+A", "Win32", "KeyA", "ą", "+29-29+30-30+30-30"],
+	["Windows AltGr typing @ leaves Ctrl released", "Win32", "KeyQ", "@", "+29-29+42+3-3-42+30-30"],
+	["Linux keeps a held Ctrl through AltGr", "Linux x86_64", "KeyA", "ą", "+29+30-30-29+30-30"],
+])) {
+	test(name, async ({ page }) => {
+		await page.addInitScript((value) => Object.defineProperty(navigator, "platform", { value }), platform);
+		await page.goto("/?idle=1");
+		const screen = page.locator("#screen-box");
+		await screen.evaluate((box, { code, key }) => {
+			const send = (type, code, key, ctrlKey, altKey) => box.dispatchEvent(new KeyboardEvent(type, {
+				code, key, bubbles: true, ctrlKey, altKey, modifierAltGraph: altKey,
+			}));
+			send("keydown", "ControlLeft", "Control", true, false);
+			send("keydown", "AltRight", "AltGraph", true, true);
+			send("keydown", code, key, true, true);
+			send("keyup", code, key, true, true);
+			send("keyup", "AltRight", "AltGraph", true, false);
+			send("keyup", "ControlLeft", "Control", false, false);
+		}, { code, key });
+		await page.keyboard.press("a");
+		expect(await screen.getAttribute("data-events")).toBe(expected);
 	});
 }
