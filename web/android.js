@@ -255,7 +255,8 @@ function wireInput(vm, canvas, keyboard) {
 		if (!key || (key.code === code && key.shift === e.shiftKey)) return false;
 		const active = (key.shift ? modifiers : modifiers.concat(shifts)).filter((mod) => held.has(mod));
 		for (const mod of active) input.key(mod, false);
-		pressKey(input, key.code, key.shift && !shifts.some((mod) => held.has(mod)));
+		const shift = key.shift && !shifts.some((mod) => held.has(mod));
+		pressKey(input, key.code, shift, held.has(key.code));
 		for (const mod of active) input.key(mod, true);
 		return true;
 	};

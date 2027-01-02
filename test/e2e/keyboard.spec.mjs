@@ -84,3 +84,25 @@ for (const [name, platform, modifierAltGraph, expected] of /** @type {const} */ 
 		expect(await screen.getAttribute("data-events")).toBe(expected);
 	});
 }
+
+for (const [held, code, key, target] of /** @type {const} */ ([
+	["Digit2", "KeyQ", "@", 3],
+	["Comma", "IntlBackslash", "<", 51],
+])) {
+	test(`typing ${key} while holding ${held} keeps the destination down until release`, async ({ page }) => {
+		await page.goto("/?idle=1");
+		const screen = page.locator("#screen-box");
+		await page.keyboard.down("a");
+		await page.keyboard.down(held);
+		await screen.evaluate((box, { code, key }) => {
+			for (const type of ["keydown", "keyup"]) {
+				box.dispatchEvent(new KeyboardEvent(type, { code, key, bubbles: true, modifierAltGraph: key === "@" }));
+			}
+		}, { code, key });
+		const events = `+30+${target}-${target}+42+${target}-42`;
+		expect(await screen.getAttribute("data-events")).toBe(events);
+		await page.keyboard.up(held);
+		await page.keyboard.up("a");
+		expect(await screen.getAttribute("data-events")).toBe(`${events}-${target}-30`);
+	});
+}

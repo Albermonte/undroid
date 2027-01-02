@@ -79,9 +79,11 @@ export async function swipe(evdev, screen, x1, y1, x2, y2, ms, sleep = defaultSl
 	evdev.tabletButton(BTN_LEFT, false);
 }
 
-export function pressKey(evdev, code, shift = false) {
+export function pressKey(evdev, code, shift = false, alreadyHeld = false) {
+	// evdev ignores duplicate downs. Retrigger a held key and leave its release to the physical keyup.
+	if (alreadyHeld) evdev.key(code, false);
 	if (shift) evdev.key(KEY_LEFTSHIFT, true);
 	evdev.key(code, true);
-	evdev.key(code, false);
+	if (!alreadyHeld) evdev.key(code, false);
 	if (shift) evdev.key(KEY_LEFTSHIFT, false);
 }
