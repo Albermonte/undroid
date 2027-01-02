@@ -179,7 +179,7 @@ const CMDLINE = "console=hvc0 rdinit=/init kw.user=root printk.devkmsg=on log_bu
 const KEY_BACK = 158;
 
 /** Pointer on the canvas -> the touchscreen; keys -> the keyboard. */
-function wireInput(vm, canvas, keyboard) {
+export function wireInput(vm, canvas, keyboard) {
 	const ev = () => vm.evdev;
 	const at = (e) => {
 		const r = canvas.getBoundingClientRect();

@@ -1,25 +1,24 @@
 import { test, expect } from "@playwright/test";
 
 // Keep the real page listeners, recording the events at the virtual keyboard.
-test.beforeEach(async ({ page }) => {
-	await page.route("**/android.js", async (route) => {
-		const response = await route.fetch();
-		const body = await response.text() + `
-			const box = document.getElementById("screen-box");
-			const evdev = { key(code, down) {
-				box.dataset.events += (down ? "+" : "-") + code;
-				return true;
-			} };
-			box.dataset.events = "";
-			wireInput({ evdev }, box, createKeyboard());
-		`;
-		await route.fulfill({ response, body });
-	});
-});
+// The built site is minified, so the test reaches them through the module's export.
+async function open(page, path = "/?idle=1") {
+	await page.goto(path);
+	await page.evaluate(async (modules) => {
+		const [{ wireInput }, { createKeyboard }] = await Promise.all(modules.map((url) => import(url)));
+		const box = document.getElementById("screen-box");
+		const evdev = { key(code, down) {
+			box.dataset.events += (down ? "+" : "-") + code;
+			return true;
+		} };
+		box.dataset.events = "";
+		wireInput({ evdev }, box, createKeyboard());
+	}, ["/android.js", "/keyboard.js"]);
+}
 
 for (const path of ["/?idle=1", "/?idle=1&phone", "/tv/?idle=1"]) {
 	test(`typing and navigation work without clicking the screen at ${path}`, async ({ page }) => {
-		await page.goto(path);
+		await open(page, path);
 		await page.keyboard.press("a");
 		await page.keyboard.press("ArrowRight");
 		await page.keyboard.press("Tab");
@@ -29,7 +28,7 @@ for (const path of ["/?idle=1", "/?idle=1&phone", "/tv/?idle=1"]) {
 }
 
 test("moving to page controls releases the phone's keys", async ({ page }) => {
-	await page.goto("/?idle=1");
+	await open(page);
 	await page.keyboard.down("Control");
 	await page.locator("#screen-pick").focus();
 	const screen = page.locator("#screen-box");
@@ -40,7 +39,7 @@ test("moving to page controls releases the phone's keys", async ({ page }) => {
 });
 
 test("terminal shortcuts still reach Android", async ({ page }) => {
-	await page.goto("/?idle=1");
+	await open(page);
 	await page.keyboard.press("Control+l");
 	await page.keyboard.press("F5");
 	await page.keyboard.press("Control+a");
@@ -49,7 +48,7 @@ test("terminal shortcuts still reach Android", async ({ page }) => {
 });
 
 test("Spanish punctuation uses the typed character and preserves held Shift", async ({ page }) => {
-	await page.goto("/?idle=1");
+	await open(page);
 	const screen = page.locator("#screen-box");
 	await screen.evaluate((box) => {
 		const send = (type, code, key, shiftKey = false) =>
@@ -74,7 +73,7 @@ for (const [name, platform, modifierAltGraph, expected] of /** @type {const} */ 
 ])) {
 	test(`${name} with Digit2`, async ({ page }) => {
 		await page.addInitScript((value) => Object.defineProperty(navigator, "platform", { value }), platform);
-		await page.goto("/?idle=1");
+		await open(page);
 		const screen = page.locator("#screen-box");
 		await screen.evaluate((box, { ctrlKey, modifierAltGraph }) => {
 			const alt = ctrlKey ? { code: "AltRight", key: "AltGraph" } : { code: "AltLeft", key: "Alt" };
@@ -92,7 +91,7 @@ for (const [held, code, key, target] of /** @type {const} */ ([
 	["Comma", "IntlBackslash", "<", 51],
 ])) {
 	test(`typing ${key} while holding ${held} keeps the destination down until release`, async ({ page }) => {
-		await page.goto("/?idle=1");
+		await open(page);
 		const screen = page.locator("#screen-box");
 		await page.keyboard.down("a");
 		await page.keyboard.down(held);
@@ -117,7 +116,7 @@ for (const [name, platform, code, key, expected] of /** @type {const} */ ([
 ])) {
 	test(name, async ({ page }) => {
 		await page.addInitScript((value) => Object.defineProperty(navigator, "platform", { value }), platform);
-		await page.goto("/?idle=1");
+		await open(page);
 		const screen = page.locator("#screen-box");
 		await screen.evaluate((box, { code, key }) => {
 			const send = (type, code, key, ctrlKey, altKey) => box.dispatchEvent(new KeyboardEvent(type, {
